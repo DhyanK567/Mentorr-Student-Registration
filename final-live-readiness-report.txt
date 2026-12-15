@@ -1,0 +1,82 @@
+================================================================================
+FINAL LIVE REGISTRATION READINESS AUDIT
+================================================================================
+Workspace: C:\dev\Mentorr
+Date: 2026-12-15
+Safety State:
+  - fieldMap.confirmed = false (unchanged)
+  - Zero live Atlas writes, updates, deletes, or index creations performed
+  - Zero code, permission, or .env modifications performed
+
+Classification Key:
+  - PASS         : Directly verified as working/compliant in this session.
+  - FAIL         : Directly observed blocker or failure.
+  - NOT VERIFIED : Could not be verified live in this session.
+
+================================================================================
+1. FIELD MAPPING
+================================================================================
+- [PASS] `server/src/config/fieldMap.ts`, `server/src/routes/register.ts`, and `server/src/validation/registerSchema.ts`:
+  Every frontend FormData field (`photo`, `mentorId`, `fullName`, `usn`, `email`, `phone`, `address`, `department`, `currentYear`, `currentSemester`, `backlogs`, `leetcodeUsername`, `consent`, `consentAt`) maps 1:1 to `DEFAULT_FIELD_MAP.mentees` in `mentor.mentees`.
+- [PASS] Server-side `mentor_id` verification (`server/src/routes/register.ts:86-93`):
+  `findVerifiedMentor()` re-verifies `data.mentorId` against `mentor.users` (`{ user_id, role: "teacher" }`) and writes the verified `mentor.id` as `mentor_id`, never trusting client claims.
+- [FAIL] Write lock (`server/src/config/fieldMap.ts:68`):
+  `DEFAULT_FIELD_MAP.confirmed` is `false`. Live `POST /api/mentees/register` writes are intentionally blocked (`500 SERVER_ERROR`) until unlocked.
+
+================================================================================
+2. UNIQUE INDEXES (READ-ONLY CHECK)
+================================================================================
+- [NOT VERIFIED] `uniq_mentees_usn_ci` on `mentor.mentees`:
+  Read-only `listIndexes()` check failed to connect to Atlas (`MongoServerSelectionError` / `ERR_SSL_TLSV1_ALERT_INTERNAL_ERROR` — likely Atlas Network Access IP allowlist change or transient TLS rejection).
+- [NOT VERIFIED] `uniq_users_user_id` on `mentor.users`:
+  Same Atlas connection failure prevented live `listIndexes()` verification.
+- *(Note: Unique index behavior and `11000` -> `409` handling are PASS in `MongoMemoryServer` unit/integration tests.)*
+
+================================================================================
+3. PHOTO STORAGE
+================================================================================
+- [PASS] `STORAGE_DRIVER` configuration:
+  Observed `STORAGE_DRIVER: local` from `loadServerEnv().storageDriver`.
+- [PASS] Storage location & reference format (`server/src/storage/storageAdapter.ts`):
+  `LocalDiskStorage` stores EXIF-stripped, Sharp-reencoded JPEG/PNG files under `server/storage/photos/` (outside any public/static folder) and saves only the relative key `photos/<uuid>.<ext>` in `profile_photo`.
+- [PASS] Rollback on failed registration (`server/src/routes/register.ts:138-167`):
+  `deps.storage.delete(photoRef)` deletes the stored photo if `menteesCol.insertOne(doc)` throws (`11000`, `code 13`/`8000`, or any error).
+- [PASS / ADVISORY] Suitability:
+  `local` is suitable for controlled local testing. For production PaaS/container deployment (ephemeral disks or multi-instance), `STORAGE_DRIVER=s3` (S3/R2 private bucket) is required.
+
+================================================================================
+4. REGISTRATION SAFETY
+================================================================================
+- [PASS] Duplicate USNs rejected (`409 DUPLICATE_USN`):
+  Verified in `server/tests/register.test.ts` (case-insensitive check + `11000` unique index + concurrent `Promise.all` test).
+- [PASS] Invalid mentor IDs rejected (`404 NOT_FOUND`):
+  Verified in `server/tests/mentors.test.ts` and `server/tests/register.test.ts` for unknown, malformed, and non-teacher IDs.
+- [PASS] Frontend success gating (`src/pages/RegisterFormPage.tsx:943-952`, `src/pages/SuccessPage.tsx:59-64`):
+  Frontend awaits HTTP `201` from `POST /api/mentees/register` before calling `setSubmissionResult(result)` and navigating to `/success`; failed requests stay on the form and display error banners/field errors (`src/tests/registrationFlow.test.tsx`).
+
+================================================================================
+5. TEACHER INTEGRATION
+================================================================================
+- [PASS] Registrations target shared `mentor.mentees`:
+  `getMenteesCollection()` and `findMenteesByMentorId()` in `server/src/db/mongo.ts` store and query all registrations in `mentor.mentees` keyed by `mentor_id`.
+- [NOT VERIFIED] Separate Teacher Application compatibility:
+  No Teacher Application source code exists in `C:\dev\Mentorr`; whether an external Teacher Application reads `mentor.mentees` (or expects different field names/photo URLs) is NOT VERIFIED.
+
+================================================================================
+6. FINAL VALIDATION (BUILD, LINT, TESTS)
+================================================================================
+- [PASS] Backend build (`C:\dev\Mentorr\server`, `npm run build`): `tsc` exited 0.
+- [PASS] Backend tests (`C:\dev\Mentorr\server`, `npm test`): 17 test files passed, 76/76 tests passed.
+- [PASS] Frontend build (`C:\dev\Mentorr`, `npm run build`): `tsc -b && vite build` exited 0 (2356 modules).
+- [PASS] Frontend lint (`C:\dev\Mentorr`, `npm run lint`): `oxlint` 0 errors (2 warnings).
+- [PASS] Frontend tests (`C:\dev\Mentorr`, `npx vitest run`): 9 test files passed, 49/49 tests passed.
+
+================================================================================
+VERDICT
+================================================================================
+NOT READY FOR LIVE TEST
+
+Blockers to resolve before controlled live test:
+1. Verify current public IP is in MongoDB Atlas Network Access allowlist and confirm `npm run status -- --mentor 1` returns `VERDICT: WORKING` (resolving `ERR_SSL_TLSV1_ALERT_INTERNAL_ERROR`).
+2. Confirm `uniq_mentees_usn_ci` exists on `mentor.mentees` and `uniq_users_user_id` exists on `mentor.users` via `listIndexes()` / `npm run db:index -- --confirm`.
+3. With owner approval, set `confirmed: true` in `server/src/config/fieldMap.ts:68`.

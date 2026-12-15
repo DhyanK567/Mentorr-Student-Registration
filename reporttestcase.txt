@@ -1,0 +1,101 @@
+MENTEE REGISTRATION WEB APP — FINAL AUDIT & TEST REPORT
+=========================================================
+
+1. SUMMARY
+----------
+Overall Status: TESTED (check:env + Vitest + RTL + vitest-axe 42/42 passed; Lint passed)
+Date: 2026-12-13
+Vitest + RTL + vitest-axe Tests: 42 passed, 0 failed (7 test files)
+Playwright E2E Tests: NOT VERIFIED (config + spec written; @playwright/test not installed)
+
+2. BUILD RESULTS
+----------------
+- Env Hygiene Check (`npm run check:env`): TESTED / PASS (verified no real `.env` files outside `server/.env`, no tracked `.env*` files, no forbidden `VITE_*` secret names, and no disallowed `import.meta.env` reads)
+- Type-check (`tsc -b` via `npm run build:check`): NOT VERIFIED on OneDrive reparse point (`TS18003` on `tsconfig.node.json` because `vite.config.ts` has Windows OneDrive `ReparsePoint` attribute)
+- Lint (`npm run lint` / `oxlint`): TESTED / PASS (0 warnings, 0 errors across 60 files)
+- Frontend Defaults & Proxy (`src/config/appConfig.ts`, `vite.config.ts`, `DevToolsPanel.tsx`): TESTED / PASS (`VITE_USE_MOCK` defaults to `false`, `VITE_API_BASE_URL` defaults to `""`, `/api` proxied to `http://localhost:4000`, `DevToolsPanel` renders `Mock API` vs `Real API` mode)
+- Production Bundle Exclusion (`src/tests/prodBundle.test.ts` + `dist/` scan): TESTED / PASS (`0` matches in `dist/` for `T001`, `Developer Tools`, `DevToolsPanel`, `DevHomePage`, `/dev/components`)
+- Production `/` Route (`StartPage` when `DEV` is false): TESTED / PASS (`routesAndGuards.test.tsx` — verifies no `Developer Tools`, `Open valid QR link`, `T001`, or `/dev/components`)
+- Dev `/` Route (`DevHomePage` + `DevToolsPanel` in Mock & Real API modes): TESTED / PASS (`routesAndGuards.test.tsx`)
+- Unit / Integration / A11y Tests (`npm test`): TESTED / PASS (`check:env` + 7 test files, 42 tests passed, 0 failed)
+- Playwright E2E (`npm run test:e2e`): NOT VERIFIED (`@playwright/test` not installed in offline sandbox)
+
+3. AUTOMATED ACCESSIBILITY AUDIT (vitest-axe) — VIOLATIONS PER PAGE
+-------------------------------------------------------------------
+Fixed in `src/components/ui/PhotoUploader.tsx`: moved hidden `<input type="file">` outside `<div role="button">` and added `aria-label` (eliminated `label` and `nested-interactive` violations).
+
+Page / State                                       | Axe Violations | Status
+---------------------------------------------------+----------------+--------
+DevHomePage (with DevToolsPanel)                   | 0              | TESTED
+StartPage (production /)                           | 0              | TESTED
+RegisterLandingPage (invalid QR)                   | 0              | TESTED
+RegisterLandingPage (valid mentor)                 | 0              | TESTED
+NotFoundPage (404)                                 | 0              | TESTED
+ErrorState (all 6 variants: invalidQr, mentorNotFound, duplicateUsn, serverError, offline, generic) | 0 | TESTED
+Step 1 Personal (empty)                            | 0              | TESTED
+Step 1 Personal (with validation errors)           | 0              | TESTED
+Step 2 Academic                                    | 0              | TESTED
+Step 3 LeetCode (idle)                             | 0              | TESTED
+Step 3 LeetCode (not found)                        | 0              | TESTED
+Step 3 LeetCode (verified with 4 StatCards)        | 0              | TESTED
+Step 4 Review (clean)                              | 0              | TESTED
+Step 4 Review (with error banner)                  | 0              | TESTED
+SuccessPage                                        | 0              | TESTED
+
+4. EXTENDED WCAG AA CONTRAST TABLE (BEFORE & AFTER)
+---------------------------------------------------
+Targets: >= 4.5:1 for normal text, >= 3.0:1 for UI components / focus indicators.
+
+Pair (Foreground on Background)                    | Before Ratio   | After Ratio    | Status
+---------------------------------------------------+----------------+----------------+-----------
+Body ink (`#0F172A`) on Surface (`#FFFFFF`)        | 17.85:1        | 17.85:1        | PASS (AA)
+Body ink (`#0F172A`) on Canvas (`#F8FAFC`)         | 17.09:1        | 17.09:1        | PASS (AA)
+Muted (`#64748B`) on Surface (`#FFFFFF`)           | 4.76:1         | 4.76:1         | PASS (AA)
+Muted (`#64748B`) on Canvas (`#F8FAFC`)            | 4.56:1         | 4.56:1         | PASS (AA)
+Placeholder (`#64748B` 75% -> 100%) on `#FFFFFF`   | ~3.10:1 (FAIL) | 4.76:1         | FIXED (AA)
+Disabled text (`#64748B` -> `#475569`) on `#F1F5F9`| 4.27:1 (FAIL)  | 6.62:1         | FIXED (AA)
+Disabled button (`#64748B` -> `#475569`) on `#E2E8F0`| 3.85:1 (FAIL)| 5.97:1         | FIXED (AA)
+Link text (`#4F46E5`) on Surface (`#FFFFFF`)       | 6.29:1         | 6.29:1         | PASS (AA)
+Primary (`#4F46E5`) on Soft (`#EEF2FF`)            | 5.47:1         | 5.47:1         | PASS (AA)
+Primary pressed (`#3730A3`) on Soft (`#EEF2FF`)    | 9.28:1         | 9.28:1         | PASS (AA)
+White (`#FFFFFF`) on Primary (`#4F46E5`)           | 6.29:1         | 6.29:1         | PASS (AA)
+White (`#FFFFFF`) on Hover (`#3730A3`)             | 10.67:1        | 10.67:1        | PASS (AA)
+White (`#FFFFFF`) on Brand Dark (`#1E1B4B`)        | 15.65:1        | 15.65:1        | PASS (AA)
+Indigo-200/300 (`#C7D2FE`/`#A5B4FC`) on `#1E1B4B`  | 10.8:1 / 8.39:1| 10.8:1 / 8.39:1| PASS (AA)
+"Verified mentor" badge (`#15803D` on `#ECFDF5`)   | 3.10:1 (FAIL)  | 4.82:1         | FIXED (AA)
+StatCard Easy accent (`#15803D` on `#F7FEF9`)      | 3.22:1 (FAIL)  | 5.01:1         | FIXED (AA)
+StatCard Medium accent (`#92400E` on `#FFFDF5`)    | 4.95:1         | 7.21:1         | FIXED (AA)
+StatCard Hard accent (`#B91C1C` on `#FFF9F9`)      | 4.62:1         | 6.21:1         | FIXED (AA)
+Info Banner text & icon (`#4F46E5` on `#EEF2FF`)   | 5.47:1         | 5.47:1         | PASS (AA)
+Toast Info (`#4F46E5` on `#EEF2FF`)                | 5.47:1         | 5.47:1         | PASS (AA)
+Toast Success (`#15803D` on `#ECFDF5`)             | 3.10:1 (FAIL)  | 4.82:1         | FIXED (AA)
+Toast Warning (`#92400E` on `#FFFBEB`)             | 7.10:1         | 7.10:1         | PASS (AA)
+Toast Error (`#B91C1C` on `#FEF2F2`)               | 4.36:1 (FAIL)  | 5.83:1         | FIXED (AA)
+Focus-ring border (`#4F46E5`) vs `#FFFFFF`/`#F8FAFC`| 6.29:1 / 6.02:1| 6.29:1 / 6.02:1| PASS (UI >=3:1)
+
+5. CENTRALIZED CONFIGURATION (DB-ALIGNED)
+-----------------------------------------
+All of the following live exclusively in `src/config/appConfig.ts` with database-alignment comments:
+- `MENTOR_ID_REGEX`: `/^[A-Za-z0-9_-]{1,64}$/` (`MAX_MENTOR_ID_LENGTH: 64`)
+- `USN_REGEX`: `/^[A-Z0-9]+$/` (`MIN_USN_LENGTH: 6`, `MAX_USN_LENGTH: 15`)
+- `DEPARTMENT_OPTIONS` (8 departments)
+- `ACADEMIC_YEARS` (`1..4`) and `SEMESTERS_BY_YEAR` (`1:[1,2]`, `2:[3,4]`, `3:[5,6]`, `4:[7,8]`)
+
+6. E2E SCREENSHOTS SPEC (`e2e/registration.spec.ts` — NOT VERIFIED)
+--------------------------------------------------------------------
+Target files in `e2e/screenshots/`:
+- `components-dev.png`, `qr-verifying.png`, `qr-valid.png`, `qr-invalid.png`,
+  `step1-empty.png`, `step1-photo-error.png`, `step2.png`, `step3-not-found.png`,
+  `step3-verified.png`, `step4-review.png`, `success.png`, `error-server.png`,
+  `error-offline.png`, `404.png`.
+
+Commands to run Playwright E2E in an online terminal:
+  npm install -D @playwright/test
+  npm run e2e:install
+  npm run test:e2e
+
+7. REMAINING ISSUES AND RISKS
+-----------------------------
+- [Medium] `npm audit` could not reach `registry.npmjs.org` from the offline sandbox (`502 Bad Gateway`). Run `npm audit` online before release.
+- [Medium] Playwright E2E + screenshot capture is NOT VERIFIED (`@playwright/test` not installed in offline sandbox).
+- [Medium] Workspace is not initialized as a git repository (`git init` pending).

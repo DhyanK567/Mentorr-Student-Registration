@@ -1,0 +1,66 @@
+================================================================================
+FINAL REPORT — LIVE MONGODB REGISTRATION VERIFICATION
+================================================================================
+Workspace: C:\dev\Mentorr
+Date: 2026-12-15
+
+1. FILES MODIFIED
+- `server/src/config/fieldMap.ts`: Changed ONLY `confirmed: false` -> `confirmed: true` (line 68). No field mappings or schema definitions were modified.
+- Updated lock-check tests so they explicitly pass `{ ...DEFAULT_FIELD_MAP, confirmed: false }`:
+  - `server/tests/insertFirstDocument.test.ts`
+  - `server/tests/refreshJobAndCodeGuards.test.ts`
+  - `server/tests/register.test.ts`
+  - `server/tests/seedTestMentees.test.ts`
+- Created report: `C:\dev\Mentorr\live-registration-final-report.txt`
+
+2. BUILD AND TEST RESULTS
+- Backend (`C:\dev\Mentorr\server`) [TESTED]:
+  - `npm run build` (`tsc`): exit 0
+  - `npm test` (`vitest run`): 17 test files passed, 76/76 tests passed
+- Frontend (`C:\dev\Mentorr`) [TESTED]:
+  - `npm run build` (`tsc -b && vite build`): exit 0
+  - `npm run lint` (`oxlint`): 0 errors (2 warnings)
+  - `npx vitest run`: 9 test files passed, 49/49 tests passed
+
+3. PRE-WRITE ATLAS & TEACHER CHECK
+- `npm run status -- --mentor 1`: `VERDICT: WORKING` (Steps 1–11 PASS, Mentor 1 verified, `fieldMap.confirmed: unlocked (true)`).
+
+4. ACTUAL HTTP REGISTRATION RESULT (ONE LIVE SUBMISSION)
+- Triggered via real frontend UI at `http://localhost:5173/register?mentor=1` (proxied to Express backend on port 4000).
+- Submitted once with fictional test student `Test Student` (`1RV00TEST01`), `test.student@example.com`, LeetCode `lee215`, and synthetic PNG `test-avatar.png`.
+- Backend completed `POST /api/mentees/register` with HTTP `201 Created` (92-byte JSON response `{ menteeId, reference, createdAt }`, `ratelimit: limit=10, remaining=9`, 309ms).
+- Frontend navigated to `http://localhost:5173/success` displaying `You're registered!` and `Reference: MR-635CCCA6`.
+
+5. MONGODB INSERTION VERIFICATION
+- `npm run db:fingerprint`:
+  - `users: 1` (`users_sha256: 0a2f689a17e0ea0be9172022089e4d1853e49c2aa42d237360d1c3cb8633fc5a` — unchanged)
+  - `mentor_collections: 1`
+  - `total_mentees: 1` (increased from 0 to 1)
+- `npm run status -- --mentor 1`:
+  - Step 10: `verified: yes, shared "mentees" state for mentor: 1 documents`
+  - `VERDICT: WORKING`
+
+6. STORED DOCUMENT FIELD SUMMARY (NO SECRETS / PII PRINTED)
+- Collection: `mentor.mentees` (matched `usn: "1RV00TEST01"`)
+- Top-level fields present (23): `_id`, `address`, `backlogs`, `client_consent_at`, `consent`, `consent_at`, `created_at`, `current_semester`, `current_year`, `department`, `email`, `full_name`, `leetcode_stats`, `leetcode_username`, `mentee_id`, `mentor_id`, `phone`, `profile_photo`, `reference`, `registration_source`, `status`, `updated_at`, `usn`.
+- Verified server-assigned values:
+  - `mentor_id`: `"1"`
+  - `status`: `"active"`
+  - `registration_source`: `"qr-registration-app"`
+  - `consent`: `true`
+  - `consent_at`, `created_at`, `updated_at`: BSON `Date` instances
+  - `profile_photo`: relative key starting with `photos/`
+  - `leetcode_stats`: `{ easy, hard, last_synced, medium, total }`
+
+7. REMAINING ISSUES & SAFETY CONFIRMATIONS
+- Production considerations: `STORAGE_DRIVER` is currently `local` (switch to `s3` before deploying to PaaS/containers), and `fieldMap.confirmed` is now `true` in local `server/src/config/fieldMap.ts`.
+- Safety confirmations:
+  - MongoDB Atlas permissions were NOT modified.
+  - Existing indexes were NOT recreated.
+  - No seed scripts were run.
+  - No Svara-Vedha files were modified.
+  - No GitHub push or deployment occurred.
+
+================================================================================
+FINAL VERDICT: LIVE REGISTRATION SUCCESSFUL
+================================================================================

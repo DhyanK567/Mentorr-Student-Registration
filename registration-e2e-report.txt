@@ -1,0 +1,114 @@
+================================================================================
+PHASE 2 — COMPLETE END-TO-END REGISTRATION AUDIT REPORT
+================================================================================
+Workspace: C:\dev\Mentorr
+Date: 2026-12-15
+Safety State:
+  - fieldMap.confirmed = false (live registration remains locked)
+  - Zero live Atlas writes performed
+  - Zero real student personal information used
+
+Evidence Labels:
+  - TESTED        : Directly verified by automated tests or build/lint commands in this session.
+  - CODE-REVIEWED : Directly verified by inspecting source files in C:\dev\Mentorr.
+  - NOT VERIFIED  : Requires live Atlas write unlock (fieldMap.confirmed=true) or live browser/Atlas E2E.
+
+================================================================================
+1. BUILD & TEST VERIFICATION SUMMARY
+================================================================================
+- Backend (`C:\dev\Mentorr\server`) [TESTED]:
+  - `npm run build` (`tsc`): exit 0.
+  - `npm test` (`vitest run`): 17 test files passed, 76/76 tests passed (in-memory MongoMemoryServer & mocks).
+- Frontend (`C:\dev\Mentorr`) [TESTED]:
+  - `npm run build` (`tsc -b && vite build`): exit 0 (2356 modules transformed).
+  - `npm run lint` (`oxlint`): 0 errors (2 warnings).
+  - `npx vitest run`: 9 test files passed, 49/49 tests passed (jsdom + React Testing Library + vitest-axe).
+  - *(Note: `npm test` in root runs `check:env` first, which exits 1 due to existing `.env`, `.env.development`, `.env.production` files in root.)*
+
+================================================================================
+2. END-TO-END AUDIT CHECKLIST (11 ITEMS)
+================================================================================
+1. Four registration steps & frontend API calls [TESTED + CODE-REVIEWED]:
+   - Step 1 (Personal): `photoFile` (magic-byte validated), `fullName`, `usn`, `email`, `mobile`, `address` (`src/config/schemas.ts:74-118`).
+   - Step 2 (Academic): `department`, `year`, `semester`, `backlogs` (`src/config/schemas.ts:120-167`).
+   - Step 3 (LeetCode): calls `verifyLeetCode()` -> `GET /api/leetcode/:username` (`src/api/leetcode.ts`, `src/pages/RegisterFormPage.tsx:661`).
+   - Step 4 (Review & Consent): `consent: 'true'`, `consentAt: new Date().toISOString()`, submits via `registerMentee()` -> `POST /api/mentees/register` (`src/pages/RegisterFormPage.tsx:943-952`).
+   - Verified in `src/tests/registrationFlow.test.tsx` (5 tests) and `src/tests/a11y.test.tsx` (5 tests, 0 axe violations).
+
+2. Frontend payload vs. backend Zod schema (`server/src/validation/registerSchema.ts`) [CODE-REVIEWED]:
+   - Exact 1:1 field alignment between `src/api/mentees.ts:57-76` (`FormData`) and `registerBodySchema` (`z.strictObject`):
+     `mentorId`, `fullName`, `usn`, `email`, `phone` (mapped from `personal.mobile`), `address`, `department`, `currentYear` (`academic.year`), `currentSemester` (`academic.semester`), `backlogs`, `leetcodeUsername`, `consent` (`'true'`), `consentAt`.
+   - Unknown extra fields are rejected with `400 VALIDATION_ERROR` (`server/tests/register.test.ts`).
+
+3. Multipart image upload & file constraints [TESTED]:
+   - Frontend appends `formData.append('photo', payload.personal.photoFile)` (`src/api/mentees.ts:59`); backend uses `upload.single('photo')` (`server/src/routes/register.ts:62`).
+   - Enforces max 2 MB, 1 file, JPEG/PNG magic bytes (`file-type`), `sharp` re-encoding (EXIF stripped, max 1024x1024, 25M pixel limit) (`server/src/services/photoService.ts`).
+   - Verified in `src/tests/photoUploader.test.tsx` (4 tests) and `server/tests/register.test.ts`.
+
+4. QR scanning flow & teacher confirmation [TESTED]:
+   - `StartPage` (`src/pages/StartPage.tsx`) renders **Open Camera** button, mounts `QrScannerPanel` (`src/components/QrScannerPanel.tsx`), extracts & validates `mentor` via `extractMentorIdFromQr()` (`src/utils/qrParser.ts`), stops tracks, and navigates to `/register?mentor=<id>`.
+   - `RegisterLandingPage` (`src/pages/RegisterLandingPage.tsx`) calls `GET /api/mentors/:id`, displays verified `name` and `department`, and requires explicit **Confirm & Continue** before `/register/form`.
+   - Verified in `src/tests/qrScanner.test.tsx` (6 tests).
+
+5. LeetCode lookup & error handling [TESTED]:
+   - `GET /api/leetcode/:username` (`server/src/routes/leetcode.ts`, `server/src/services/leetcodeService.ts`) queries `https://leetcode.com/graphql` with 8s timeout, TTL cache, and deduplication.
+   - Returns `404 NOT_FOUND` for missing/private profiles and `503 SERVER_ERROR` when upstream fails/times out.
+   - Verified in `server/tests/leetcode.test.ts` (4 tests) and `server/tests/sandbox.test.ts` (`notfound` -> 404, `flaky` -> 503).
+
+6. Final registration submission [TESTED in sandbox/memory]:
+   - `POST /api/mentees/register` writes to `mentor.mentees` (`getMenteesCollection()`) and returns `201 { menteeId, reference, createdAt }`.
+   - Live Atlas submission is `NOT VERIFIED` because `fieldMap.confirmed` is `false` (returns `500 SERVER_ERROR`).
+
+7. Server-side verified teacher ID assignment [TESTED]:
+   - `register.ts:86-93` ignores client-trusted claims and re-verifies `data.mentorId` against `mentor.users` via `findVerifiedMentor()`, writing `[m.mentorId]: mentor.id`.
+   - Verified in `server/tests/register.test.ts` (`404 NOT_FOUND` for unknown/non-teacher IDs).
+
+8. Duplicate USN rejection (sequential & concurrent) [TESTED]:
+   - `register.ts:106-119` performs case-insensitive lookup in `mentor.mentees` (`409 DUPLICATE_USN`).
+   - `register.ts:165-172` catches MongoDB `code === 11000` from `uniq_mentees_usn_ci` and returns `409 DUPLICATE_USN`.
+   - Concurrent duplicate requests (`Promise.all`) verified in `server/tests/register.test.ts` (`[201, 409]`).
+
+9. Server-generated timestamps & `consent_at` [CODE-REVIEWED + TESTED]:
+   - `register.ts:144-160` sets server-side `now = new Date()` for `consent_at`, `created_at`, and `updated_at`, while storing client-submitted `consentAt` separately in `client_consent_at`.
+
+10. Photo storage & rollback on failed registration [TESTED]:
+    - `register.ts:138-167` saves processed photo via `StorageAdapter` and calls `deps.storage.delete(photoRef)` if `insertOne` fails (including `11000` duplicate key or `code 13` authorization refusal).
+    - Verified in `server/tests/register.test.ts`.
+
+11. Frontend displays success only after backend confirms write [TESTED + CODE-REVIEWED]:
+    - `RegisterFormPage.tsx:943-952` awaits `registerMentee(...)` before calling `setSubmissionResult(result)` and `navigate('/success')`.
+    - `SuccessPage.tsx:59-64` redirects back to `/register` if `state.submissionResult` is null.
+    - Error handling for `NETWORK_ERROR`, `TIMEOUT`, `RATE_LIMITED`, and `VALIDATION_ERROR` verified in `src/tests/registrationFlow.test.tsx`.
+
+================================================================================
+3. SANDBOX CAPABILITY MATRIX (MongoMemoryServer)
+================================================================================
+- Valid registration (sandbox / memory): TESTED (`register.test.ts`, `sandbox.test.ts`)
+- Duplicate USN (sequential & concurrent): TESTED (`register.test.ts`, `sandbox.test.ts`)
+- Invalid teacher (`404`): TESTED (`mentors.test.ts`, `register.test.ts`, `sandbox.test.ts`)
+- Invalid input (`400 VALIDATION_ERROR`): TESTED (`register.test.ts`)
+- LeetCode unavailable (`flaky` 503 / `notfound` 404): TESTED (`leetcode.test.ts`, `sandbox.test.ts`)
+- Photo upload & EXIF strip + rollback: TESTED (`register.test.ts`, `photoUploader.test.tsx`)
+- Server offline / network error (`NETWORK_ERROR` / `TIMEOUT`): TESTED (`registrationFlow.test.tsx`)
+- Live Atlas registration write (`Mentor ID: 1`, `USN: 1RV00TEST01`): NOT VERIFIED (blocked by `fieldMap.confirmed = false`)
+
+================================================================================
+4. BLOCKERS & NEXT LIVE TEST COMMANDS
+================================================================================
+Blockers before live registration testing:
+1. `DEFAULT_FIELD_MAP.confirmed` is `false` in `server/src/config/fieldMap.ts:68` (intentionally locked until owner approves unlocking for Option B).
+2. `server/.env` must have `MONGODB_URL` and `DATABASE=mentor` configured, and `uniq_mentees_usn_ci` / `uniq_users_user_id` created via admin scripts if not already present on Atlas.
+
+Exact commands for the next live read-only check (safe while `confirmed: false`):
+  cd C:\dev\Mentorr\server
+  npm run status -- --mentor 1 --with-tests
+  npm run db:check-teacher -- --id 1
+  npm run db:privilege-check
+  npm run db:fingerprint
+
+Exact commands after owner approves unlocking `fieldMap.confirmed = true`:
+  1. Ensure unique indexes exist (one-time admin):
+     $env:MONGODB_ADMIN_URI = Read-Host "Enter MONGODB_ADMIN_URI"
+     npm run db:index -- --confirm
+  2. Start backend (`cd C:\dev\Mentorr\server; npm run dev`) and frontend (`cd C:\dev\Mentorr; npm run dev`).
+  3. Test with Mentor ID `1` and fictional student USN `1RV00TEST01`, then verify with `npm run db:fingerprint`.

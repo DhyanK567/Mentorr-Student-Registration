@@ -1,0 +1,116 @@
+================================================================================
+FINAL PRODUCTION PREPARATION REPORT — RENDER DEPLOYMENT
+================================================================================
+Workspace: C:\dev\Mentorr
+Date: 2026-12-15
+Safety State:
+  - No GitHub commit or push performed
+  - No Render deployment performed
+  - No Atlas records modified or deleted
+  - No Svara-Vedha files modified
+  - fieldMap.confirmed = true (verified in server/src/config/fieldMap.ts:68)
+
+================================================================================
+1. FILES CHANGED
+================================================================================
+- `server/src/config/env.ts`: Added `process.env` fallback in `loadServerEnv()` when `server/.env` is absent on disk (as on Render) and `MONGODB_URL` or `DATABASE` is injected via environment variables.
+- `server/src/index.ts`: Bound Express explicitly to `'0.0.0.0'` (`app.listen(env.port, '0.0.0.0', ...)`).
+- `public/_redirects` (new): Added `/* /index.html 200` for Render Static Site SPA routing fallback.
+- `public/_headers` & `vercel.json`: Updated `Permissions-Policy` from `camera=()` to `camera=(self)` so the QR camera scanner is permitted in production.
+- `server/tests/s3Storage.test.ts` (new): Added mocked `@aws-sdk/client-s3` unit tests for `S3StorageAdapter` (`save`, `delete`, no public ACLs).
+- `C:\dev\Mentorr\production-readiness-report.txt` (new): This report.
+
+================================================================================
+2. PHOTO STORAGE READINESS
+================================================================================
+- Implementation (`server/src/storage/storageAdapter.ts`):
+  - `S3StorageAdapter` is fully implemented using `@aws-sdk/client-s3` (`PutObjectCommand`, `DeleteObjectCommand`) without public ACLs, storing objects at `photos/<uuid>.<ext>`.
+  - `LocalDiskStorage` is for local development ONLY; Render's filesystem is ephemeral and must NOT be used for production uploads.
+  - Note: Neither adapter exposes a public photo-serving/retrieval route (by design; the Teacher App or a future authenticated signed-URL route reads from the same private S3/R2 bucket).
+- Rollback & Testing:
+  - `server/src/routes/register.ts` deletes the uploaded photo via `deps.storage.delete(photoRef)` on DB insert failure.
+  - Verified by `server/tests/s3Storage.test.ts` (2 tests) and `server/tests/register.test.ts`.
+- Required Production Storage Action:
+  - Provision a private S3-compatible bucket (AWS S3 or Cloudflare R2) and set `STORAGE_DRIVER=s3` + `S3_*` env vars on Render.
+
+================================================================================
+3. EXACT RENDER BACKEND SETTINGS (Web Service)
+================================================================================
+- Root Directory: `server`
+- Runtime: Node (`>= 20`)
+- Build Command: `npm install && npm run build`
+- Start Command: `npm start` (runs `node dist/index.js`, binds `0.0.0.0:$PORT`)
+- Health Check Path: `/api/health` (returns HTTP `200` `{ "status": "ok" }`)
+- `TRUST_PROXY`: Set `TRUST_PROXY=true` (Render terminates TLS behind a reverse proxy; required for accurate `express-rate-limit` client IP tracking).
+- `CORS_ORIGINS`: Set to the exact HTTPS URL of the deployed Render frontend (no trailing slash, no wildcard `*`).
+
+================================================================================
+4. EXACT RENDER FRONTEND SETTINGS (Static Site)
+================================================================================
+- Root Directory: `.` (repo root)
+- Build Command: `npm install && npm run build`
+- Publish Directory: `dist`
+- SPA Routing Fallback:
+  - `public/_redirects` (`/* /index.html 200`) is included in `dist/` on build, and/or add a Rewrite Rule in Render Dashboard: Source `/*`, Destination `/index.html`, Action `Rewrite`.
+- Security Headers (`public/_headers`):
+  - Before deploying, replace `https://API_ORIGIN_PLACEHOLDER` in `public/_headers` (and `vercel.json`) with your deployed Render backend HTTPS origin.
+  - `Permissions-Policy` is set to `camera=(self), microphone=(), geolocation=()` to allow QR camera scanning.
+
+================================================================================
+5. ENVIRONMENT VARIABLE NAMES REQUIRED (NO VALUES)
+================================================================================
+Backend (Render Web Service):
+  Required:
+  - `NODE_ENV` (set to `production`)
+  - `PORT` (injected by Render automatically)
+  - `MONGODB_URL`
+  - `DATABASE` (`mentor`)
+  - `CORS_ORIGINS` (exact HTTPS frontend origin)
+  - `TRUST_PROXY` (`true`)
+  - `STORAGE_DRIVER` (`s3`)
+  - `S3_BUCKET`
+  - `S3_REGION`
+  - `S3_ENDPOINT`
+  - `S3_ACCESS_KEY_ID`
+  - `S3_SECRET_ACCESS_KEY`
+  Optional:
+  - `MONGODB_DNS_SERVERS`
+  - `MENTOR_ID_PATTERN`
+  - `LEETCODE_CACHE_TTL_MINUTES`
+  - `ENABLE_CRON`
+
+Frontend (Render Static Site, build-time):
+  - `VITE_USE_MOCK` (`false`)
+  - `VITE_API_BASE_URL` (exact HTTPS URL of the deployed Render backend)
+
+================================================================================
+6. MONGODB ATLAS, SECURITY & OUTSTANDING PRODUCTION BLOCKERS
+================================================================================
+- Atlas Network Access:
+  - Do NOT use the developer laptop IP (`152.57.105.89`) for production.
+  - Add Render's static outbound IP addresses (from Render Service -> Networking -> Outbound IP Addresses) to MongoDB Atlas Network Access.
+- Atlas Permissions & Indexes:
+  - `mentee_registration_app` has `find` on `mentor.users` and `find, insert, update` on `mentor.mentees`.
+  - Verify `uniq_mentees_usn_ci` (on `mentor.mentees.usn`) and `uniq_users_user_id` (on `mentor.users.user_id`) exist in Atlas before production traffic.
+- Git / Env Hygiene:
+  - `.gitignore` excludes `.env`, `.env.*`, `server/.env`, `server/.env.*` (except `*.example`).
+  - Note: Root `npm test` runs `check:env` which fails locally while root `.env`/`.env.development`/`.env.production` exist on disk; remove unused local root `.env*` files if you want `npm test` to pass without bypassing `check:env`.
+- Fictional Test Record Cleanup (DO NOT DELETE AUTOMATICALLY):
+  - `mentor.mentees` currently contains 1 fictional test document (`usn: "1RV00TEST01"`, `reference: "MR-635CCCA6"`, `mentor_id: "1"`).
+  - Before opening to real students, an admin (using `MONGODB_ADMIN_URI`, never `mentee_registration_app`) should remove that test record and its local test photo under `server/storage/photos/`.
+- Outstanding Blockers Before Going Live:
+  1. Provision private S3/R2 bucket and configure `S3_*` env vars on Render (`STORAGE_DRIVER=s3`).
+  2. Replace `https://API_ORIGIN_PLACEHOLDER` in `public/_headers` with the deployed Render backend HTTPS URL.
+  3. Allowlist Render's outbound IPs in MongoDB Atlas Network Access.
+  4. Remove the 1 fictional test registration (`1RV00TEST01`) via admin credentials before real student intake.
+
+================================================================================
+7. TEST RESULTS
+================================================================================
+- Backend (`C:\dev\Mentorr\server`):
+  - `npm run build` (`tsc`): exit 0
+  - `npm test` (`vitest run`): 18 test files passed, 78/78 tests passed
+- Frontend (`C:\dev\Mentorr`):
+  - `npm run build` (`tsc -b && vite build`): exit 0 (2356 modules)
+  - `npm run lint` (`oxlint`): 0 errors (2 warnings)
+  - `npx vitest run`: 9 test files passed, 49/49 tests passed

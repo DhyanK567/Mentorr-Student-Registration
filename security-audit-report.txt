@@ -1,0 +1,122 @@
+MENTORR — COMPLETE APPLICATION SECURITY AUDIT & VULNERABILITY REMEDIATION REPORT
+Generated: 2026-12-15
+Workspace: C:\dev\Mentorr
+
+================================================================================
+A. AUDIT SUMMARY
+================================================================================
+- Overall Security Status: Strong core architecture with two Medium-severity credential/log redaction gaps fixed during the audit and three Low-severity / deployment-time configuration items documented.
+- Total Vulnerabilities Identified: 5 (0 Critical, 0 High, 2 Medium, 3 Low)
+- Total Vulnerabilities Fixed: 2 (both Medium-severity items)
+- Remaining Vulnerabilities: 3 Low-severity / deployment-time items (documented in Sections B and F)
+
+================================================================================
+B. VULNERABILITY TABLE
+================================================================================
+| Issue | Severity | File | Status |
+|---|---|---|---|
+| Startup and MongoDB connection error messages were not sanitized for embedded connection URIs/credentials | Medium | server/src/index.ts, server/src/db/mongo.ts, server/src/utils/errors.ts | Fixed |
+| Pino logger redacted MONGODB_URI but not MONGODB_URL, mongodbUrl, or S3 accessKeyId/secretAccessKey | Medium | server/src/utils/logger.ts | Fixed |
+| Server devDependencies contain 9 npm audit advisories (vitest, mongodb-memory-server, tinypool, vite, esbuild); production dependencies have 0 | Low | server/package.json | Pending (dev-only; deferred to avoid breaking Vitest/MongoMemoryServer major upgrades) |
+| public/_headers contains https://API_ORIGIN_PLACEHOLDER in Content-Security-Policy until deployment substitution | Low | public/_headers | Pending (deployment-time configuration) |
+| Teacher QR Code Generator & dashboard query helper (findMenteesByMentorId) have no teacher authentication yet (no student-list route is mounted) | Low | server/src/db/mongo.ts, src/components/TeacherQrGenerator.tsx | Pending (future authenticated teacher dashboard phase) |
+
+================================================================================
+C. DETAILED FINDINGS
+================================================================================
+
+1. Frontend Security
+- Input Validation & Normalization:
+  - src/config/schemas.ts and src/config/appConfig.ts enforce strict 10-character USN validation (/^[A-Z0-9]JS[A-Z0-9]{7}$/) with uppercase normalization and strict JSSATEB email matching ([USN]@jssateb.ac.in, case-insensitive).
+  - No dangerouslySetInnerHTML, innerHTML, eval(), or document.write() usage anywhere in src/.
+- Browser Storage & Error Handling:
+  - Zero localStorage, sessionStorage, or document.cookie usage for registration PII or secrets.
+  - src/api/httpClient.ts sanitizes server field errors (string-only, <= 200 chars) and maps HTTP failures to safe error codes without leaking stack traces or URLs.
+  - Production bundle check (src/tests/prodBundle.test.ts) confirms no mock IDs or dev tools are shipped in dist/.
+
+2. Backend & API Security
+- Routes & Access Control:
+  - Mounted routes in server/src/index.ts: GET /api/health, GET /api/mentors/:id, GET /api/leetcode/:username, POST /api/mentees/register.
+  - No unauthenticated student-list, update, or delete endpoints are mounted; requests to /api/mentees or /api/mentees/:id return 404 NOT_FOUND.
+- Injection & Mass Assignment:
+  - findVerifiedMentor (server/src/services/mentorService.ts) validates rawId against mentorIdPattern (^[A-Za-z0-9_-]{1,64}$), blocking NoSQL operator injection.
+  - registerBodySchema (server/src/validation/registerSchema.ts) validates all fields with Zod string/number types, and register.ts constructs the MongoDB document from explicit allowlisted fields with server-assigned mentor_id, status, consent_at, created_at, updated_at, and registration_source.
+- Rate Limiting, Payload Limits & CORS:
+  - server/src/app.ts configures helmet (with HSTS in production), express.json({ limit: '10kb' }), explicit CORS allowlist (env.corsOrigins, no wildcard, credentials: false, 403 on disallowed Origin), and tiered express-rate-limit limiters (global 100/15m, mentors 60/15m, leetcode 30/15m, register 10/60m) with numeric/configured trustProxy.
+- Error Sanitization & Logging (Fixed):
+  - Added sanitizeErrorMessage() in server/src/utils/errors.ts and applied it in server/src/index.ts and server/src/db/mongo.ts so connection failures never leak MongoDB URIs or credentials.
+  - Added MONGODB_URL, mongodbUrl, accessKeyId, and secretAccessKey (plus *. variants) to REDACT_PATHS in server/src/utils/logger.ts.
+
+3. MongoDB Atlas Security
+- Credentials are read strictly from server/.env (never exposed via VITE_ or returned to frontend).
+- Application uses dedicated least-privilege user mentee_registration_app (find on mentor.users; find, insert, update on mentor.mentees; no admin/drop/delete privileges required at runtime).
+- Single shared MongoClient (maxPoolSize: 10, serverSelectionTimeoutMS: 8000) in server/src/db/mongo.ts.
+- Global case-insensitive unique index uniq_mentees_usn_ci prevents duplicate USNs even under concurrent requests.
+
+4. Registration Security
+- Backend registerBodySchema independently enforces 10-char JSSATEB USN format, uppercase normalization, and [USN]@jssateb.ac.in matching regardless of frontend validation.
+- Mentor ID is re-verified from mentor.users on every POST /api/mentees/register request; client-supplied mentor_id cannot override the verified teacher.
+- Duplicate USNs (including differing case and concurrent requests) return HTTP 409 DUPLICATE_USN ("This USN is already registered.").
+- Failed DB inserts immediately roll back stored photos via storage.delete(photoRef).
+
+5. Photo Upload Security
+- Multer memoryStorage enforces 2 MB file size limit, 1 file, max 20 fields, 4096-byte fieldSize.
+- server/src/services/photoService.ts verifies magic bytes via file-type (JPEG/PNG only), re-encodes with sharp (limitInputPixels: 25,000,000, failOn: 'error', max 1024x1024) stripping EXIF/GPS metadata, and assigns a random crypto.randomUUID() filename.
+- LocalDiskStorage and S3StorageAdapter normalize filenames with path.basename() to prevent path traversal, and S3StorageAdapter writes without public ACLs.
+
+6. QR Scanner & QR Generator Security
+- src/utils/qrParser.ts rejects javascript:, data:, and arbitrary text/paths; external http(s) URLs are never auto-opened and require explicit user confirmation via <a rel="noopener noreferrer">.
+- Plain numeric IDs (e.g. "9") and /register?mentor=<id> URLs are always verified against GET /api/mentors/:id; unverified IDs cannot proceed to registration.
+- Uploaded QR images (PNG/JPG/JPEG/WEBP) are bounded to 10 MB and decoded locally in-browser via canvas + jsQR.
+- TeacherQrGenerator verifies Teacher IDs against the backend before rendering QR codes and does not embed student PII.
+
+7. LeetCode Integration Security
+- server/src/services/leetcodeService.ts sends requests only to the fixed constant https://leetcode.com/graphql with an 8-second AbortController timeout and no session cookies/credentials.
+- Usernames are validated against /^[A-Za-z0-9_.-]{1,40}$/ (rejecting ".."), canonical matchedUser.username is compared case-insensitively, and solved counts are validated as non-negative integers.
+- In-memory cache keys are normalized lowercase usernames with TTL and in-flight deduplication.
+
+8. Dependency & Header Security
+- Frontend (`C:\dev\Mentorr`, `npm audit`): 0 vulnerabilities.
+- Backend production (`C:\dev\Mentorr\server`, `npm audit --omit=dev`): 0 vulnerabilities.
+- Backend devDependencies (`npm audit` in `server/`): 9 advisories (3 moderate, 1 high, 5 critical) in vitest/mongodb-memory-server/tinypool/vite/esbuild; not reachable in production runtime (`npm start`).
+- render.yaml configures X-Frame-Options: DENY, Referrer-Policy: strict-origin-when-cross-origin, X-Content-Type-Options: nosniff, Permissions-Policy: camera=(self), microphone=(), geolocation=().
+
+9. Environment Configuration
+- .gitignore excludes .env, .env.*, server/.env, server/.env.*, server/storage/, and qr-output/.
+- server/.env.example contains placeholders only; no real secrets are committed in source files.
+
+================================================================================
+D. FILES CHANGED
+================================================================================
+- C:\dev\Mentorr\server\src\utils\errors.ts: Added sanitizeErrorMessage() to strip MongoDB URIs and credentials from error strings.
+- C:\dev\Mentorr\server\src\index.ts: Applied sanitizeErrorMessage() in bootstrap().catch().
+- C:\dev\Mentorr\server\src\db\mongo.ts: Applied sanitizeErrorMessage() when rethrowing connectMongo() failures.
+- C:\dev\Mentorr\server\src\utils\logger.ts: Added MONGODB_URL, mongodbUrl, accessKeyId, and secretAccessKey (and *. variants) to REDACT_PATHS.
+- C:\dev\Mentorr\server\tests\securityAudit.test.ts: Added security regression tests for NoSQL injection, disguised executable PNG upload, unmounted student endpoints, and credential redaction in errors/logs.
+- C:\dev\Mentorr\security-audit-report.txt: This security audit report.
+
+================================================================================
+E. VERIFICATION
+================================================================================
+- Frontend Build (`C:\dev\Mentorr`, `npm run build`): PASS (tsc -b && vite build, exit code 0)
+- Frontend Lint (`C:\dev\Mentorr`, `npm run lint`): PASS (oxlint, 0 errors, 2 pre-existing warnings)
+- Frontend Tests (`C:\dev\Mentorr`, `npx vitest run --no-file-parallelism`): PASS — 10 test files, 54 tests passed (0 failed)
+- Backend Build (`C:\dev\Mentorr\server`, `npm run build`): PASS (tsc, exit code 0)
+- Backend Tests (`C:\dev\Mentorr\server`, `npx vitest run --no-file-parallelism`): PASS — 19 test files, 90 tests passed (0 failed), including server/tests/securityAudit.test.ts (4/4 passed)
+- NPM Audit:
+  - Frontend: 0 vulnerabilities
+  - Backend production (`npm audit --omit=dev`): 0 vulnerabilities
+  - Backend full (`npm audit`, including devDependencies): 9 vulnerabilities (3 moderate, 1 high, 5 critical) in dev-only packages
+
+================================================================================
+F. REMAINING RISKS
+================================================================================
+1. Deployment CSP placeholder: Replace API_ORIGIN_PLACEHOLDER in public/_headers with the deployed HTTPS API origin at deployment time.
+2. MongoDB Atlas Network Access: Production deployment requires allowlisting Render's outbound IPs; local testing requires the current public IP (152.57.101.236) in Atlas Network Access.
+3. Future Teacher Dashboard Authentication: Before exposing any endpoint that reads mentor.mentees (using findMenteesByMentorId), implement proper teacher authentication/session verification.
+4. Dev-only dependency advisories: Upgrading vitest and mongodb-memory-server in server/ can be scheduled in a dedicated maintenance pass (requires major-version compatibility testing).
+
+================================================================================
+G. FINAL VERDICT
+================================================================================
+SECURITY CHECK PASSED WITH WARNINGS.

@@ -1,0 +1,52 @@
+================================================================================
+LIVE REGISTRATION TEST REPORT — MENTORR
+================================================================================
+Workspace: C:\dev\Mentorr
+Date: 2026-12-15
+
+1. FILES MODIFIED
+- No application, test, .env, or MongoDB configuration files were modified.
+- Created report: C:\dev\Mentorr\live-registration-test-report.txt
+
+2. SAFETY CONFIGURATION CHANGES
+- None. `server/src/config/fieldMap.ts` (`confirmed = false`) was NOT changed because Phase 1 pre-write validation failed at Atlas connection.
+
+3. BUILD AND TEST RESULTS
+- Backend (`C:\dev\Mentorr\server`):
+  - `npm run build` (`tsc`): exit 0
+  - `npm test` (`vitest run`): 17 test files passed, 76/76 tests passed (in-memory MongoMemoryServer & mocks)
+- Frontend (`C:\dev\Mentorr`):
+  - `npm run build` (`tsc -b && vite build`): exit 0
+  - `npm run lint` (`oxlint`): 0 errors (2 warnings)
+  - `npx vitest run`: 9 test files passed, 49/49 tests passed
+
+4. PHASE 1 PRE-WRITE VALIDATION (LIVE ATLAS)
+- `npm run status -- --mentor 1`:
+  - Steps 1–6: PASS (`server/.env` parsed, `MONGODB_URL` & `DATABASE=mentor` valid, DNS 3 hosts, TCP 27017 reachable 3 of 3, Public IP `152.57.105.89`).
+  - Step 7 (Driver connect and ping): FAIL — `Connection timed out during server selection. Add your current public IP to MongoDB Atlas Network Access (IP allowlist).`
+  - Read-only `listIndexes()` check: FAIL — `MongoServerSelectionError` / `ERR_SSL_TLSV1_ALERT_INTERNAL_ERROR`.
+  - `VERDICT: NOT WORKING (first failing step: Driver connect and ping)`.
+
+5. ACTUAL HTTP REGISTRATION RESULT
+- Not executed (Phase 1 stopped per safety rule before unlocking `fieldMap.confirmed`).
+
+6. MONGODB INSERTION VERIFICATION
+- Not executed. Zero live records inserted or deleted.
+
+7. STORED DOCUMENT FIELD SUMMARY
+- N/A (no live insertion performed).
+
+8. REMAINING ISSUES / BLOCKERS
+1. **Atlas Network Access IP Allowlist**: Your current public IP changed to `152.57.105.89` (previously `152.57.101.137`). Atlas is rejecting the TLS handshake (`ERR_SSL_TLSV1_ALERT_INTERNAL_ERROR`) until `152.57.105.89` is added to Atlas Network Access.
+2. **Live Index Verification Pending**: `uniq_mentees_usn_ci` on `mentor.mentees` and `uniq_users_user_id` on `mentor.users` could not be verified live while Atlas blocks `152.57.105.89`.
+3. **Write Lock Active**: `fieldMap.confirmed` remains `false`.
+
+9. SAFETY CONFIRMATION
+- No GitHub push occurred.
+- No deployment occurred.
+- No MongoDB permissions or Atlas settings were modified.
+- No provisional seed script was run, and no Svara-Vedha files were modified.
+
+================================================================================
+FINAL VERDICT: LIVE REGISTRATION BLOCKED
+================================================================================

@@ -1,0 +1,92 @@
+MENTORR — QR SCANNER REDESIGN, IMAGE UPLOAD & TEACHER QR GENERATOR REPORT
+Generated: 2026-12-15
+Workspace: C:\dev\Mentorr
+
+1. EXISTING QR SCANNER PROBLEMS IDENTIFIED
+- No QR image upload fallback existed; laptop users without a webcam or with awkward webcam angles could not scan a QR image file.
+- `jsQR` was called with `inversionAttempts: 'dontInvert'`, reducing tolerance for inverted or high-contrast variations.
+- `QrScannerPanel` was constrained to a 420px container, had no camera device selector (to switch between integrated/USB/mobile cameras), and lacked optional zoom/torch capability detection.
+- `QrScannerPanel` did not display an inline verified teacher summary card (`Teacher Name`, `Teacher ID`, `Department`, `Verification Status`) or handle external URLs safely with an explicit `Open Link` confirmation.
+- There was no frontend Teacher QR Code Generator for verified teachers to generate, preview, copy, or download high-resolution QR codes.
+
+2. WHY THE UPLOADED QR CODE WAS NOT PROCEEDING
+- The uploaded sample QR code decoded to plain text `"9"` rather than a full URL (`/register?mentor=9`).
+- `extractMentorIdFromQr` in `src/utils/qrParser.ts` previously attempted `new URL(trimmed)` unconditionally and rejected any non-URL string, returning `null`.
+- As a result, plain numeric teacher IDs like `"9"` were rejected as invalid QR codes before ever reaching `GET /api/mentors/9`.
+
+3. FILES MODIFIED / CREATED
+Backup created prior to editing in:
+- C:\Users\dhyan\.gemini\antigravity\brain\4d7b3005-b35e-4197-8598-0770503c705e\scratch\qr-backup
+
+Frontend files modified/created:
+- C:\dev\Mentorr\package.json & C:\dev\Mentorr\package-lock.json (added `qrcode` and `@types/qrcode`)
+- C:\dev\Mentorr\src\config\appConfig.ts (added optional `PUBLIC_APP_URL` from `VITE_PUBLIC_APP_URL`)
+- C:\dev\Mentorr\src\utils\qrParser.ts (added `parseQrPayload` & `buildRegistrationUrl`, preserved `extractMentorIdFromQr`)
+- C:\dev\Mentorr\src\utils\qrDecoder.ts (new: local image validation & multi-pass `jsQR` decoder for PNG, JPG, JPEG, WEBP)
+- C:\dev\Mentorr\src\components\QrScannerPanel.tsx (redesigned with Camera + Upload QR Code tabs, camera switcher, zoom/torch when supported, inline teacher verification, safe external URL handling)
+- C:\dev\Mentorr\src\components\TeacherQrGenerator.tsx (new: backend-verified Teacher QR Code Generator with preview, PNG download, copy link, regenerate, open link)
+- C:\dev\Mentorr\src\pages\StartPage.tsx (updated with Start Scanner, Upload QR Code, and Teacher QR Code Generator entry points; never requests camera on page load)
+- C:\dev\Mentorr\src\tests\qrScanner.test.tsx (expanded unit & UI tests for camera, switching, upload PNG/JPG/WEBP, numeric ID `"9"`, external URL, unrecognized text, and generator)
+- C:\dev\Mentorr\src\tests\a11y.test.tsx (added 15s timeout for full multi-step axe audit)
+
+Backend test file modified:
+- C:\dev\Mentorr\server\tests\generateQr.test.ts (updated static guard to allow `TeacherQrGenerator.tsx` and `qrScanner.test.tsx` to import `qrcode` while keeping all `server/src/` guards intact)
+
+Report:
+- C:\dev\Mentorr\qr-scanner-improvement-report.txt
+
+4. CAMERA SCANNER IMPROVEMENTS
+- Larger responsive scanning viewport (`aspect-square sm:aspect-[4/3] min-h-[280px]`, container `max-w-[560px]` when open).
+- Explicit `Start Scanner` and `Stop Scanner` controls; camera is never requested on initial page load.
+- Enumerates `videoinput` devices via `navigator.mediaDevices.enumerateDevices()` and renders a camera selector dropdown when multiple cameras are available.
+- Requests rear camera (`facingMode: { ideal: 'environment' }`) first and falls back to `{ video: true }` on desktop/laptop `OverconstrainedError`.
+- Exposes Zoom slider and Torch toggle only when `track.getCapabilities()` reports hardware support.
+- Immediately stops all `MediaStreamTrack`s on QR decode, `Stop Scanner`, mode switch to Upload, or component unmount.
+- Clear error messages for denied permissions (`NotAllowedError`), missing camera (`NotFoundError`), unsupported browsers, and quick fallback to `Upload QR Code`.
+
+5. IMAGE UPLOAD IMPLEMENTATION
+- Added `Upload QR Code` mode in `QrScannerPanel.tsx` and entry button on `StartPage.tsx`.
+- Supports PNG, JPG, JPEG, and WEBP via file picker or drag-and-drop (validated for MIME/extension and 10 MB max size).
+- Decodes locally in the browser using `decodeQrFromImageFile` (`src/utils/qrDecoder.ts`), displays image preview, decoded payload, and `Upload Another QR` / `Scan Again` controls.
+- Reports clear error messages for empty, oversized, malformed, or QR-less images.
+
+6. QR DECODING IMPLEMENTATION
+- `src/utils/qrDecoder.ts` uses `jsQR` with `inversionAttempts: 'attemptBoth'`.
+- For uploaded images, runs: (1) native/bounded canvas decode, (2) white quiet-zone padded decode for tightly cropped screenshots, and (3) upscaled decode for small QR images (< 320px).
+- `src/utils/qrParser.ts` (`parseQrPayload`) handles all four cases:
+  - Case A (`registration_url`): `/register?mentor=<id>` (HTTP/HTTPS or relative) -> extracts `mentorId` and verifies via backend.
+  - Case B (`numeric_id`): plain numeric ID (e.g. `"9"`) -> treats as candidate teacher ID and verifies via `GET /api/mentors/:id`.
+  - Case C (`unrecognized`): displays `"This QR code is not a valid Mentor registration QR code."`.
+  - Case D (`external_url`): displays decoded URL with warning and explicit `Open Link` (`rel="noopener noreferrer"`), never auto-opening or treating it as a verified mentor.
+
+7. TEACHER VERIFICATION CHANGES
+- Decoded candidate IDs (from either registration URLs or plain numeric IDs like `9`) are always verified against the existing backend endpoint `GET /api/mentors/:id` (`getMentor`).
+- Never trusts teacher names embedded in QR codes or unverified IDs.
+- Displays `"Teacher Verified Successfully"`, `Teacher Name`, `Teacher ID`, `Department`, `Verification Status: Verified`, and `Continue to Registration` button.
+- Displays `"Teacher Not Found. Please Scan a Valid Teacher QR Code."` on 404.
+
+8. TEACHER QR GENERATOR IMPLEMENTATION
+- Implemented in `src/components/TeacherQrGenerator.tsx`.
+- Accepts Teacher ID, verifies the teacher against `GET /api/mentors/:id`, and builds `<baseUrl>/register?mentor=<id>` using `VITE_PUBLIC_APP_URL` or `window.location.origin` (with an editable Application URL field and localhost LAN-IP note for mobile/Google Lens testing).
+- Generates a high-resolution (600px, margin 4, black-on-white) QR code containing the complete HTTP/HTTPS registration URL, with the verified teacher's name, ID, and department displayed below the QR code.
+- Provides `Generate QR Code`, `Download QR Code as PNG`, `Copy Registration Link`, `Preview QR Code`, `Regenerate QR Code`, and `Open Link`.
+
+9. DOWNLOAD FUNCTIONALITY
+- `Download QR Code as PNG` composites the high-resolution black-and-white QR code onto a white canvas with quiet-zone padding and a visible label below showing the teacher's name, Teacher ID, and department, then triggers download as `mentor-qr-<id>.png`.
+
+10. FRONTEND AND BACKEND TEST RESULTS
+- Frontend (`C:\dev\Mentorr`, `npx vitest run --no-file-parallelism`):
+  - PASS — 10 test files passed, 54 tests passed (0 failed).
+  - Includes 8 tests in `src/tests/qrScanner.test.tsx` covering registration URLs, numeric ID `"9"`, invalid numeric ID, unrelated text, external URL, PNG/JPG/WEBP uploads, missing-QR image, camera permission denied, webcam fallback, camera switching, and Teacher QR Code Generator (generate, copy, download, unverified ID blocked).
+- Backend (`C:\dev\Mentorr\server`, `npx vitest run --no-file-parallelism`):
+  - PASS — 18 test files passed, 86 tests passed (0 failed).
+
+11. BUILD RESULTS
+- Frontend (`C:\dev\Mentorr`): `npm run build` (`tsc -b && vite build`) — PASS (exit code 0).
+- Frontend lint (`C:\dev\Mentorr`): `npm run lint` (`oxlint`) — PASS (0 errors, 2 pre-existing warnings).
+- Backend (`C:\dev\Mentorr\server`): `npm run build` (`tsc`) — PASS (exit code 0).
+
+12. REMAINING ISSUES
+- Live webcam hardware, physical mobile Google Lens scanning, and live MongoDB Atlas teacher lookup depend on runtime environment (a real webcam/phone and the current public IP `152.57.101.236` being allowlisted in MongoDB Atlas Network Access so the local backend can start).
+- Automated Vitest tests use mocked `MediaDevices`, `jsQR`, and `qrcode` APIs in `jsdom`, and `MongoMemoryServer` on the backend.
+- No GitHub push or deployment was performed.

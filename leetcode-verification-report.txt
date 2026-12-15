@@ -1,0 +1,94 @@
+================================================================================
+MENTORR — LEETCODE PROFILE VERIFICATION AND ACCURACY AUDIT REPORT
+================================================================================
+Workspace: C:\dev\Mentorr
+Date: 2026-12-15
+
+Evidence Labels:
+  - TESTED        : Directly verified via live upstream query or automated tests in this session.
+  - CODE-REVIEWED : Directly verified by inspecting source files in C:\dev\Mentorr.
+  - NOT VERIFIED  : Not executed in this session.
+
+================================================================================
+1. EXISTING IMPLEMENTATION FINDINGS (PHASE 1)
+================================================================================
+Gaps identified in the pre-audit implementation [CODE-REVIEWED]:
+1. `server/src/services/leetcodeService.ts` did not check GraphQL `errors` arrays, did not enforce case-insensitive matching of `matchedUser.username` against the requested username, silently defaulted missing `Easy`/`Medium`/`Hard`/`All` counts to `0`, did not cross-check `All === easy + medium + hard`, and did not query `profile { realName ranking }`.
+2. `src/pages/RegisterFormPage.tsx` caught all verification errors identically as `LEETCODE_NOT_FOUND` (even `503 SERVER_ERROR` or network timeouts) and did not display the profile link, global ranking, `VERIFIED — Public profile found.` status, or last verified timestamp.
+
+================================================================================
+2. FILES MODIFIED
+================================================================================
+- `server/src/services/leetcodeService.ts`:
+  - Added `profile { realName ranking }` to `LEETCODE_QUERY` (`ranking`, `realName` optional/nullable).
+  - Enforced GraphQL `errors` detection, non-null `matchedUser`, and strict case-insensitive canonical username comparison (`canonicalUsername.toLowerCase() === username.toLowerCase()`).
+  - Enforced non-negative integer presence for `Easy`, `Medium`, and `Hard` (never defaulting missing counts to `0`), computed `total = easy + medium + hard`, and rejected inconsistent `All` counts (`reportedAll !== computedTotal`).
+- `src/api/leetcode.ts` & `src/context/useRegistration.ts`:
+  - Added optional `ranking?: number | null` and `realName?: string | null` to `LeetCodeProfileResult` and `LeetCodeStepData`.
+- `src/pages/RegisterFormPage.tsx`:
+  - Distinguished `404 NOT_FOUND` (`PROFILE NOT FOUND. ...`) from `503`/network/timeout errors (`UNABLE TO VERIFY — Try again later.`).
+  - Added `VERIFIED — Public profile found.` preview with canonical username, clickable `https://leetcode.com/u/<username>` link, global ranking (when available), `Easy`/`Medium`/`Hard`/`Total solved` `StatCard`s, and `Last verified` timestamp.
+- `server/tests/leetcode.test.ts`: Expanded from 4 to 7 tests covering all Phase 8 backend cases.
+- `src/tests/leetcodeUi.test.tsx` (new): Added 2 tests covering Step 3 `VERIFIED`, `PROFILE NOT FOUND.`, and `UNABLE TO VERIFY — Try again later.` states.
+- `src/tests/registrationFlow.test.tsx` & `src/tests/a11y.test.tsx`: Updated Step 3 verification assertions to match the new `VERIFIED — Public profile found.` / `PROFILE NOT FOUND.` text.
+- `C:\dev\Mentorr\leetcode-verification-report.txt` (new): This report.
+
+================================================================================
+3. ACTUAL LEETCODE PROFILE TEST RESULTS (`lee215`) [TESTED]
+================================================================================
+Live public GraphQL query to `https://leetcode.com/graphql` (no cookies/credentials):
+- HTTP Status: `200`
+- Entered username: `lee215`
+- Returned canonical username (`matchedUser.username`): `lee215`
+- Public profile URL: `https://leetcode.com/u/lee215`
+- Upstream `profile`: `{ "realName": "lee", "ranking": 95917 }`
+- Upstream `submitStatsGlobal.acSubmissionNum`:
+  - `All`: `719`
+  - `Easy`: `129`
+  - `Medium`: `432`
+  - `Hard`: `158`
+- Computed `easy + medium + hard`: `129 + 432 + 158 = 719` (matches `All` = `719`, 0 discrepancy).
+
+================================================================================
+4. USERNAME VERIFICATION RESULTS [TESTED + CODE-REVIEWED]
+================================================================================
+- Input extraction (`src/config/schemas.ts:14-44`): Accepts bare usernames or `leetcode.com/u/<user>` / `leetcode.com/<user>` URLs; rejects `..`, query strings, and invalid characters (`^[A-Za-z0-9_.-]{1,40}$`).
+- Backend validation (`server/src/services/leetcodeService.ts`): Rejects invalid format (`404`), `matchedUser: null` (`404`), and canonical username mismatch (`503`).
+- Case sensitivity: `LEE215` resolves to canonical `lee215` and caches under lowercase key (`lee215`).
+
+================================================================================
+5. STATISTICS ACCURACY COMPARISON [TESTED]
+================================================================================
+- Uses `submitStatsGlobal.acSubmissionNum` (accepted unique problems solved per difficulty), NOT total available problems or total submission attempts.
+- Rejects missing difficulty buckets, negative/non-integer counts, `reportedAll !== easy + medium + hard`, and GraphQL `errors` with `503 SERVER_ERROR`.
+- Handles `profile: null` / `ranking: null` / `realName: null` without failing.
+
+================================================================================
+6. MONGODB PERSISTENCE VERIFICATION [CODE-REVIEWED + TESTED in MongoMemoryServer]
+================================================================================
+- `server/src/routes/register.ts:103,144-160`:
+  - Calls `deps.leetcodeService.getProfile(data.leetcodeUsername)` server-side on `POST /api/mentees/register`, ignoring any client-submitted stats.
+  - Persists `leetcode_username: leetcodeStats.username` (canonical username) and `leetcode_stats: { total, easy, medium, hard, last_synced: new Date(leetcodeStats.lastSynced) }`.
+  - Failed `getProfile()` throws before `insertOne()`, preventing unverified or mismatched stats from being stored.
+  - `server/src/jobs/refreshLeetCode.ts` updates only `leetcode_stats` and `updated_at` for `qr-registration-app` docs.
+
+================================================================================
+7. TEST RESULTS [TESTED]
+================================================================================
+- Backend (`C:\dev\Mentorr\server`):
+  - `npm run build` (`tsc`): exit 0
+  - `npx vitest run --no-file-parallelism`: 18 test files passed, 83/83 tests passed (`tests/leetcode.test.ts`: 7/7 passed)
+- Frontend (`C:\dev\Mentorr`):
+  - `npm run build` (`tsc -b && vite build`): exit 0 (2356 modules)
+  - `npm run lint` (`oxlint`): 0 errors (2 warnings)
+  - `npx vitest run --no-file-parallelism`: 10 test files passed, 51/51 tests passed (`tests/leetcodeUi.test.tsx`: 2/2 passed)
+
+================================================================================
+8. REMAINING LIMITATIONS
+================================================================================
+- Public profile verification confirms that the LeetCode account exists and retrieves its public statistics; it does **not** prove personal ownership of the LeetCode account by the student (no OAuth/bio-token challenge).
+- In-memory `LeetCodeService` cache is per-process and resets on server restart (`LEETCODE_CACHE_TTL_MINUTES`, default 360).
+
+================================================================================
+FINAL VERDICT: LEETCODE VERIFICATION ACCURATE
+================================================================================

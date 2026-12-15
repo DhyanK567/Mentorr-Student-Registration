@@ -1,0 +1,71 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --font-sans: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+
+  /* Core Design Tokens from Components & States Sheet */
+  --color-primary: #4F46E5;
+  --color-primary-hover: #3730A3;
+  --color-brand-dark: #1E1B4B;
+  --color-primary-soft: #EEF2FF;
+
+  --color-success: #15803D;
+  --color-success-bg: #ECFDF5;
+  --color-success-border: #BBF7D0;
+
+  --color-error: #B91C1C;
+  --color-error-bg: #FEF2F2;
+  --color-error-border: #FECACA;
+
+  --color-warning: #B45309;
+  --color-warning-bg: #FFFBEB;
+  --color-warning-border: #FDE68A;
+
+  --color-info-bg: #EEF2FF;
+  --color-info-border: #C7D2FE;
+
+  --color-bg: #F8FAFC;
+  --color-surface: #FFFFFF;
+  --color-ink: #0F172A;
+  --color-muted: #64748B;
+  --color-border: #E2E8F0;
+
+  --radius-control: 12px;
+  --radius-card: 16px;
+  --height-control: 48px;
+}
+
+@layer base {
+  html {
+    font-family: var(--font-sans);
+    background-color: var(--color-bg);
+    color: var(--color-ink);
+  }
+}
+
+/* Hide native number input spinners when custom up/down arrows are rendered */
+input[type='number'].no-native-spin::-webkit-inner-spin-button,
+input[type='number'].no-native-spin::-webkit-outer-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+input[type='number'].no-native-spin {
+  -moz-appearance: textfield;
+}
+
+@keyframes scale-in {
+  0% {
+    opacity: 0;
+    transform: scale(0.7);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+.animate-scale-in {
+  animation: scale-in 0.38s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
