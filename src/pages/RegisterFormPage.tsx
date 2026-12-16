@@ -245,7 +245,7 @@ function PersonalDetailsStep({
         </div>
 
         {/* 2-Column Grid */}
-        <div className="grid grid-cols-2 gap-4 items-start">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 items-start">
           <TextInput
             id="fullName"
             label="Full Name"
@@ -1091,13 +1091,13 @@ function ReviewStep() {
               alt={personal.fullName}
               className="w-11 h-11 rounded-full object-cover border border-border shrink-0"
             />
-            <div className="grid grid-cols-2 gap-x-6 gap-y-3 flex-1">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-3 flex-1">
               <ReviewField label="Full name" value={personal.fullName} />
               <ReviewField label="USN" value={personal.usn} />
             </div>
           </div>
 
-          <div className="grid grid-cols-2 gap-x-6 gap-y-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-3">
             <ReviewField label="Email" value={personal.email} />
             <ReviewField label="Mobile" value={`+91 ${personal.mobile}`} />
           </div>
@@ -1118,7 +1118,7 @@ function ReviewStep() {
             </button>
           </div>
 
-          <div className="grid grid-cols-2 gap-x-6 gap-y-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-3">
             <ReviewField label="Department" value={academic.department} />
             <ReviewField
               label="Year / Sem"

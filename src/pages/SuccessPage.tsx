@@ -14,7 +14,7 @@ interface SummarySnapshot {
 function SuccessIllustration() {
   return (
     <div
-      className="relative w-full h-[220px] flex items-center justify-center overflow-hidden rounded-xl my-2"
+      className="relative w-full h-[160px] sm:h-[220px] flex items-center justify-center overflow-hidden rounded-xl my-2"
       style={{
         backgroundImage: 'radial-gradient(rgba(165, 180, 252, 0.14) 1px, transparent 1px)',
         backgroundSize: '14px 14px',
@@ -69,27 +69,27 @@ export function SuccessPage() {
   return (
     <div className="min-h-screen flex flex-col bg-canvas text-ink">
       {/* Header */}
-      <header className="w-full bg-surface border-b border-border px-8 h-16 flex items-center justify-between shrink-0">
-        <div className="flex items-center gap-3">
-          <div className="w-8 h-8 rounded-lg bg-primary flex items-center justify-center">
+      <header className="w-full bg-surface border-b border-border px-4 sm:px-8 min-h-14 sm:h-16 pt-safe flex items-center justify-between gap-2 shrink-0">
+        <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
+          <div className="w-8 h-8 rounded-lg bg-primary flex items-center justify-center shrink-0">
             <BookOpen className="w-4 h-4 text-white" />
           </div>
-          <span className="text-sm font-bold tracking-tight text-ink">
+          <span className="text-sm font-bold tracking-tight text-ink truncate">
             Mentee Registration
           </span>
         </div>
 
-        <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-primary-soft text-primary text-xs font-medium border border-info-border">
-          <Lock className="w-3.5 h-3.5" />
+        <div className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1 rounded-full bg-primary-soft text-primary text-[11px] sm:text-xs font-medium border border-info-border whitespace-nowrap shrink-0">
+          <Lock className="w-3.5 h-3.5 shrink-0" />
           <span>Secure registration</span>
         </div>
       </header>
 
       {/* Main Two-Column Content */}
-      <main className="flex-1 flex items-center justify-center px-8 py-12">
-        <div className="w-full max-w-[880px] grid grid-cols-[380px_1fr] gap-10 items-center">
+      <main className="flex-1 flex items-center justify-center px-4 sm:px-8 py-6 sm:py-12">
+        <div className="w-full max-w-[880px] grid grid-cols-1 lg:grid-cols-[380px_1fr] gap-6 lg:gap-10 items-center">
           {/* Left Dark-Indigo Brand Panel */}
-          <aside className="rounded-[20px] bg-brand-dark text-white p-8 flex flex-col justify-between min-h-[480px] shadow-card">
+          <aside className="rounded-[20px] bg-brand-dark text-white p-6 sm:p-8 flex flex-col justify-between lg:min-h-[480px] shadow-card">
             <div className="flex items-center gap-2 text-[11px] font-semibold uppercase tracking-wider text-indigo-300">
               <BookOpen className="w-3.5 h-3.5" />
               <span>CAMPUS MENTORSHIP</span>
