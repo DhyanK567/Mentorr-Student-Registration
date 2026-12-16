@@ -1,0 +1,98 @@
+================================================================================
+MENTORR - QR CODE SCANNER AND TEACHER VERIFICATION FIX REPORT
+================================================================================
+Project : C:\dev\Mentorr
+Symptom : Deployed frontend decodes `http://localhost:5173/register?mentor=1`
+          and displays: "Teacher Not Found. Please Scan a Valid Teacher QR Code."
+
+--------------------------------------------------------------------------------
+1. ROOT CAUSE ANALYSIS
+--------------------------------------------------------------------------------
+A. Why the QR code contained `http://localhost:5173/register?mentor=1`:
+   1. `TeacherQrGenerator.tsx` previously resolved the default Application URL
+      using `APP_CONFIG.PUBLIC_APP_URL || window.location.origin || 'http://localhost:5173'`.
+      When a QR code was generated from a local dev server (or without
+      `VITE_PUBLIC_APP_URL` configured at build time), `http://localhost:5173`
+      was embedded into the QR payload.
+   2. `render.yaml` (`mentorr-web`), `.env.example`, and `.env.production.example`
+      did not declare `VITE_PUBLIC_APP_URL`, and `scripts/check-env.mjs` did
+      not include `VITE_PUBLIC_APP_URL` in `ALLOWED_IMPORT_META_ENV`.
+
+B. Complete Frontend -> Backend -> MongoDB Trace for Teacher Verification:
+   1. QR Decoding (`src/utils/qrParser.ts` -> `parseQrPayload()`):
+      - Decodes `http://localhost:5173/register?mentor=1`
+      - Validates path `/register` and query param `mentor=1` against
+        `VALIDATION_CONFIG.MENTOR_ID_REGEX` (`/^[A-Za-z0-9_-]{1,64}$/`).
+      - Returns `{ kind: 'registration_url', mentorId: '1', ... }`.
+   2. Frontend API Call (`src/api/mentors.ts` -> `getMentor('1')`):
+      - Calls `httpRequest<Mentor>('/api/mentors/1')` (`src/api/httpClient.ts`),
+        sending `GET ${VITE_API_BASE_URL}/api/mentors/1`.
+   3. Backend Route (`server/src/routes/mentors.ts`):
+      - `GET /api/mentors/:id` calls `findVerifiedMentor(deps.db, req.params.id, ...)`.
+   4. MongoDB Lookup (`server/src/services/mentorService.ts` + `fieldMap.ts`):
+      - Database   : `mentor` (`DEFAULT_FIELD_MAP.databaseName`)
+      - Collection : `users` (`DEFAULT_FIELD_MAP.collections.users`)
+      - Query      : `{ user_id: "1", role: "teacher" }`
+      - Expected `user_id` type: `string` (`DEFAULT_FIELD_MAP.teacherIdType === 'string'`).
+      - Projection : `{ _id: 0, user_id: 1, name: 1, department: 1 }`.
+   5. Why Teacher ID `"1"` returned `404 NOT_FOUND`:
+      - The backend reached MongoDB and returned `404 NOT_FOUND` (not a network
+        error) because `mentor.users` in the live database has no matching
+        document with `{ user_id: "1", role: "teacher" }` and string `name` /
+        `department` fields (e.g., `"1"` was a fictional test ID not present
+        in the live teacher registry, or `user_id` is stored as numeric `1`
+        rather than string `"1"`).
+
+--------------------------------------------------------------------------------
+2. AFFECTED FILES & CHANGES MADE
+--------------------------------------------------------------------------------
+1. `src/config/appConfig.ts`
+   - Added `resolvePublicAppBaseUrl()` helper:
+     - Development (`!isProd`): uses local development URL (`windowOrigin` or
+       `http://localhost:5173`).
+     - Production (`isProd`): uses `VITE_PUBLIC_APP_URL` when configured,
+       falling back to `windowOrigin` (never `http://localhost:5173`).
+2. `src/components/TeacherQrGenerator.tsx`
+   - Updated `getDefaultPublicBaseUrl()` to use `resolvePublicAppBaseUrl()`.
+   - Removed unused `APP_CONFIG` import (which caused `TS6133` in `tsc -b`).
+   - Added distinct error messages for `NOT_FOUND`, `NETWORK_ERROR`, `TIMEOUT`,
+     `RATE_LIMITED`, and `SERVER_ERROR`.
+3. `src/components/QrScannerPanel.tsx`
+   - Updated `verifyMentorId` to distinguish `NETWORK_ERROR`, `TIMEOUT`,
+     `RATE_LIMITED`, and `SERVER_ERROR` instead of one generic error message.
+   - Kept `'Teacher Not Found. Please Scan a Valid Teacher QR Code.'` and
+     added the decoded Teacher ID plus a warning when a `localhost` QR code is
+     scanned on a non-localhost deployment.
+4. `scripts/check-env.mjs`
+   - Added `'VITE_PUBLIC_APP_URL'` to `ALLOWED_IMPORT_META_ENV`.
+5. `render.yaml`, `.env.example`, `.env.production.example`
+   - Added `VITE_PUBLIC_APP_URL` (`sync: false` for `mentorr-web` in
+     `render.yaml`).
+6. `src/tests/qrScanner.test.tsx`
+   - Added tests for `resolvePublicAppBaseUrl()` (dev & prod) and distinct
+     backend connectivity/timeout errors in `QrScannerPanel`.
+
+--------------------------------------------------------------------------------
+3. VERIFICATION & TEST RESULTS
+--------------------------------------------------------------------------------
+Executed in `C:\dev\Mentorr`:
+- `npx vitest run` : Exit code 0 — 10 test files passed (10), 56 tests passed (56)
+  (including all 10 tests in `src/tests/qrScanner.test.tsx`).
+- `npm run lint` (`oxlint`) : Exit code 0 — 0 errors (2 pre-existing warnings).
+- `npm run build:check` (`tsc -b && vite build`) : Exit code 0 — built 2386
+  modules in 5.14s.
+
+Note: `npm run check:env` still flags pre-existing local `.env`,
+`.env.development`, and `.env.production` files in `C:\dev\Mentorr` (untouched
+per restrictions); `VITE_PUBLIC_APP_URL` is now permitted in `check-env.mjs`.
+
+--------------------------------------------------------------------------------
+4. NEXT STEPS FOR DEPLOYMENT
+--------------------------------------------------------------------------------
+1. Set `VITE_PUBLIC_APP_URL` in Render (`mentorr-web` Static Site environment
+   variables) to the deployed frontend HTTPS origin (e.g.
+   `https://mentorr-web.onrender.com`) and redeploy `mentorr-web`.
+2. Regenerate teacher QR codes using `mentorr-web` (or `npm run qr:generate
+   -- --base-url https://<frontend-domain> --all-teachers`) for valid teacher
+   `user_id`s provisioned in `mentor.users` (via `db:provision-teachers`).
+================================================================================
