@@ -42,7 +42,20 @@
     font-family: var(--font-sans);
     background-color: var(--color-bg);
     color: var(--color-ink);
+    -webkit-tap-highlight-color: transparent;
   }
+
+  body {
+    overflow-x: clip;
+  }
+}
+
+.pb-safe {
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+.pt-safe {
+  padding-top: env(safe-area-inset-top, 0px);
 }
 
 /* Hide native number input spinners when custom up/down arrows are rendered */

@@ -1,0 +1,91 @@
+================================================================================
+MENTORR BACKEND - ROOT ENDPOINT (GET /) FIX REPORT
+================================================================================
+Project Path : C:\dev\Mentorr
+Backend Path : C:\dev\Mentorr\server
+Target URL   : https://mentorr-student-registration.onrender.com/
+
+--------------------------------------------------------------------------------
+1. ROOT CAUSE OF THE 404 ERROR
+--------------------------------------------------------------------------------
+In `server/src/app.ts`, `createApp()` only registered `GET /api/health` and the
+mounted `/api/*` routers (`/api/mentors`, `/api/leetcode`, `/api/mentees`) before
+the catch-all 404 middleware:
+
+  app.use((_req: Request, res: Response) => {
+    res.status(404).json({
+      error: {
+        code: 'NOT_FOUND',
+        message: 'The requested resource was not found.',
+      },
+    });
+  });
+
+Because no `GET /` route handler was registered on the Express `app` instance,
+requests to `/` fell through to the catch-all 404 handler.
+
+--------------------------------------------------------------------------------
+2. FILES MODIFIED
+--------------------------------------------------------------------------------
+1. `C:\dev\Mentorr\server\src\app.ts`
+   - Added `app.get('/', ...)` immediately before `app.get('/api/health', ...)`
+     and before the catch-all 404 middleware.
+2. `C:\dev\Mentorr\server\tests\healthAndSecurity.test.ts`
+   - Added unit test verifying `GET /` returns HTTP 200 with the expected JSON
+     payload.
+
+--------------------------------------------------------------------------------
+3. ROOT ENDPOINT IMPLEMENTATION
+--------------------------------------------------------------------------------
+Registered in `createApp()` (`server/src/app.ts`):
+
+  app.get('/', (_req: Request, res: Response) => {
+    res.status(200).json({
+      application: 'Mentorr API',
+      status: 'running',
+      message: 'Mentorr backend is working successfully.',
+      endpoints: {
+        health: '/api/health',
+        teacherVerification: '/api/mentors/:id',
+        registration: '/api/mentees/register',
+      },
+    });
+  });
+
+- Returns HTTP 200 JSON.
+- Exposes no environment variables, credentials, database names, or internal
+  details.
+- Registered once on the existing `app` instance.
+
+--------------------------------------------------------------------------------
+4. TESTS PERFORMED AND RESULTS
+--------------------------------------------------------------------------------
+Command run in `C:\dev\Mentorr\server`:
+- `npm ci --include=dev`: Hit Windows `EPERM` file-lock on
+  `sharp-win32-x64-0.35.6.node` because a local `tsx watch src/index.ts` dev
+  server process was running; `npm install --include=dev` succeeded (exit 0).
+- `npm run build` (`tsc`): Exit code 0.
+- `npm test` (`vitest run`): Exit code 0 — 19 test files passed (19),
+  91 tests passed (91) in 25.49s:
+  - `GET /` -> HTTP 200 with expected JSON body (`tests/healthAndSecurity.test.ts`)
+  - `GET /api/health` -> HTTP 200 `{ status: "ok" }` (`tests/healthAndSecurity.test.ts`)
+  - `GET /api/mentors/:id` -> Existing teacher verification behavior (`tests/mentors.test.ts`)
+  - Unknown route (`/api/nonexistent`) -> HTTP 404 `NOT_FOUND` (`tests/healthAndSecurity.test.ts`)
+- `npm audit --omit=dev`: Exit code 0 — `found 0 vulnerabilities`.
+
+--------------------------------------------------------------------------------
+5. EXISTING FUNCTIONALITY PRESERVATION
+--------------------------------------------------------------------------------
+Confirmed untouched:
+- MongoDB connection (`server/src/db/mongo.ts`), `MONGODB_URL`, and database `mentor`
+- Teacher verification (`server/src/routes/mentors.ts`, `mentorService.ts`)
+- Mentee registration (`server/src/routes/register.ts`)
+- CORS, Helmet, rate limiting, and `GET /api/health`
+- Frontend (`src/`)
+
+--------------------------------------------------------------------------------
+6. DEPLOYMENT READINESS
+--------------------------------------------------------------------------------
+READY FOR DEPLOYMENT (pending user approval to commit, push to GitHub, and
+redeploy on Render).
+================================================================================

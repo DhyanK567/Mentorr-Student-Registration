@@ -20,27 +20,51 @@ export function RegistrationFormShell({
   return (
     <div className="min-h-screen flex flex-col bg-canvas text-ink">
       {/* Top Bar */}
-      <header className="w-full bg-surface border-b border-border px-8 h-16 flex items-center justify-between shrink-0">
-        <div className="flex items-center gap-3">
-          <div className="w-8 h-8 rounded-lg bg-primary flex items-center justify-center">
+      <header className="w-full bg-surface border-b border-border px-4 sm:px-8 min-h-14 sm:h-16 pt-safe flex items-center justify-between gap-2 shrink-0">
+        <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
+          <div className="w-8 h-8 rounded-lg bg-primary flex items-center justify-center shrink-0">
             <BookOpen className="w-4 h-4 text-white" />
           </div>
-          <span className="text-sm font-bold tracking-tight text-ink">
+          <span className="text-sm font-bold tracking-tight text-ink truncate">
             Mentee Registration
           </span>
         </div>
 
-        <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-primary-soft text-primary text-xs font-medium border border-info-border">
+        <div className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1 rounded-full bg-primary-soft text-primary text-[11px] sm:text-xs font-medium border border-info-border max-w-[165px] sm:max-w-none shrink-0">
           <ShieldCheck className="w-3.5 h-3.5 text-success shrink-0" />
-          <span>Mentor: {mentorName}</span>
+          <span className="truncate">Mentor: {mentorName}</span>
         </div>
       </header>
 
-      {/* Main Two-Column Content */}
-      <main className="flex-1 flex justify-center px-8 py-10">
-        <div className="w-full max-w-[960px] flex items-start gap-7">
-          {/* Left Sidebar */}
-          <aside className="w-[248px] shrink-0 flex flex-col gap-4">
+      {/* Mobile & Tablet Step Progress Header */}
+      <div className="lg:hidden w-full bg-surface border-b border-border px-4 sm:px-8 py-3">
+        <div className="max-w-[960px] mx-auto flex flex-col gap-2">
+          <div className="flex items-center justify-between text-xs">
+            <span className="font-semibold text-primary">
+              {currentStep + 1} / {FORM_STEPS.length}
+            </span>
+            <span className="font-semibold text-ink">
+              {FORM_STEPS[currentStep]?.title}
+            </span>
+          </div>
+          <div className="grid grid-cols-4 gap-1.5" aria-hidden="true">
+            {FORM_STEPS.map((step, index) => (
+              <div
+                key={step.id}
+                className={`h-1.5 rounded-full transition-colors ${
+                  index <= currentStep ? 'bg-primary' : 'bg-border'
+                }`}
+              />
+            ))}
+          </div>
+        </div>
+      </div>
+
+      {/* Main Content (stacked on mobile/tablet, two-column on lg+) */}
+      <main className="flex-1 flex justify-center px-4 sm:px-8 py-5 sm:py-10 pb-safe">
+        <div className="w-full max-w-[960px] flex flex-col lg:flex-row items-stretch lg:items-start gap-5 lg:gap-7">
+          {/* Desktop Left Sidebar */}
+          <aside className="hidden lg:flex w-[248px] shrink-0 flex-col gap-4">
             <div className="rounded-card bg-surface border border-border p-5 shadow-card">
               <p className="text-[11px] font-bold uppercase tracking-wider text-primary">
                 REGISTRATION
@@ -98,14 +122,14 @@ export function RegistrationFormShell({
           </aside>
 
           {/* Right Form Card */}
-          <section className="flex-1 min-w-0 rounded-card bg-surface border border-border p-7 shadow-card">
+          <section className="flex-1 min-w-0 rounded-card bg-surface border border-border p-4 sm:p-7 shadow-card">
             {children}
           </section>
         </div>
       </main>
 
       {/* Footer */}
-      <footer className="w-full bg-surface border-t border-border px-8 h-12 flex items-center justify-between text-xs text-muted shrink-0">
+      <footer className="w-full bg-surface border-t border-border px-4 sm:px-8 h-12 flex items-center justify-between text-xs text-muted shrink-0">
         <span>{APP_CONFIG.PROGRAM_NAME}</span>
         <span>{APP_CONFIG.APP_TITLE}</span>
       </footer>
