@@ -7,6 +7,7 @@ const ALLOWED_ENV_FILE = path.normalize('server/.env');
 const ALLOWED_IMPORT_META_ENV = new Set([
   'VITE_USE_MOCK',
   'VITE_API_BASE_URL',
+  'VITE_PUBLIC_APP_URL',
   'MODE',
   'DEV',
   'PROD',

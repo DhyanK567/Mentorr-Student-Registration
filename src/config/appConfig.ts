@@ -136,3 +136,40 @@ export const REGISTRATION_STEPS = FORM_STEPS.map(({ id, title }) => ({
 export function isValidMentorId(id: string): boolean {
   return VALIDATION_CONFIG.MENTOR_ID_REGEX.test(id.trim());
 }
+
+/**
+ * Resolves the default public application base URL for QR code generation:
+ * - Development: uses the local development URL (windowOrigin or http://localhost:5173).
+ * - Production: uses VITE_PUBLIC_APP_URL when configured, otherwise windowOrigin.
+ */
+export function resolvePublicAppBaseUrl(options?: {
+  isProd?: boolean;
+  publicAppUrl?: string;
+  windowOrigin?: string;
+}): string {
+  const isProd = options?.isProd ?? import.meta.env.PROD;
+  const publicAppUrl = (options?.publicAppUrl ?? APP_CONFIG.PUBLIC_APP_URL).trim();
+  const windowOrigin = (
+    options?.windowOrigin ??
+    (typeof window !== 'undefined' && window.location?.origin ? window.location.origin : '')
+  ).trim();
+
+  const normalizeHttpOrigin = (raw: string): string | null => {
+    if (!raw) return null;
+    try {
+      const parsed = new URL(raw);
+      if (parsed.protocol === 'http:' || parsed.protocol === 'https:') {
+        return parsed.origin;
+      }
+      return null;
+    } catch {
+      return null;
+    }
+  };
+
+  if (!isProd) {
+    return normalizeHttpOrigin(windowOrigin) ?? 'http://localhost:5173';
+  }
+
+  return normalizeHttpOrigin(publicAppUrl) ?? normalizeHttpOrigin(windowOrigin) ?? '';
+}
