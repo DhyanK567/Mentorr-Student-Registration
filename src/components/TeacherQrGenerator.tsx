@@ -12,18 +12,12 @@ import {
 } from 'lucide-react';
 import { ApiError } from '../api/httpClient';
 import { getMentor, type Mentor } from '../api/mentors';
-import { APP_CONFIG, isValidMentorId } from '../config/appConfig';
+import { isValidMentorId, resolvePublicAppBaseUrl } from '../config/appConfig';
 import { buildRegistrationUrl } from '../utils/qrParser';
 import { Button, TextInput } from './ui';
 
 function getDefaultPublicBaseUrl(): string {
-  if (APP_CONFIG.PUBLIC_APP_URL) {
-    return APP_CONFIG.PUBLIC_APP_URL;
-  }
-  if (typeof window !== 'undefined' && window.location?.origin) {
-    return window.location.origin;
-  }
-  return 'http://localhost:5173';
+  return resolvePublicAppBaseUrl();
 }
 
 function isLocalhostUrl(url: string): boolean {
@@ -92,14 +86,23 @@ export function TeacherQrGenerator() {
       setMentor(null);
       setRegistrationUrl('');
       setQrDataUrl('');
-      const isNotFound =
-        (err instanceof ApiError && err.code === 'NOT_FOUND') ||
-        (err instanceof Error && err.name === 'NOT_FOUND');
-      setError(
-        isNotFound
-          ? 'Teacher Not Found. Please enter a valid Teacher ID.'
-          : 'Unable to verify teacher with backend. Check your connection and try again.',
-      );
+      const code =
+        err instanceof ApiError
+          ? err.code
+          : err instanceof Error && err.name === 'NOT_FOUND'
+            ? 'NOT_FOUND'
+            : 'SERVER_ERROR';
+      if (code === 'NOT_FOUND') {
+        setError('Teacher Not Found. Please enter a valid Teacher ID.');
+      } else if (code === 'NETWORK_ERROR') {
+        setError('Cannot reach the verification server. Check your internet connection and try again.');
+      } else if (code === 'TIMEOUT') {
+        setError('Teacher verification timed out. Please try again in a moment.');
+      } else if (code === 'RATE_LIMITED') {
+        setError('Too many verification requests. Please wait a moment and try again.');
+      } else {
+        setError('Unable to verify teacher with backend. Check your connection and try again.');
+      }
     } finally {
       setLoading(false);
     }

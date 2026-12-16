@@ -6,6 +6,7 @@ import jsQR from 'jsqr';
 import QRCode from 'qrcode';
 import { ApiError } from '../api/httpClient';
 import * as mentorsApi from '../api/mentors';
+import { resolvePublicAppBaseUrl } from '../config/appConfig';
 import { MentorProvider } from '../context/MentorContext';
 import { RegistrationProvider } from '../context/RegistrationContext';
 import { RegisterLandingPage } from '../pages/RegisterLandingPage';
@@ -402,5 +403,56 @@ describe('QR parser, scanner, image upload, and teacher QR generator', () => {
 
     // Download PNG triggers without throwing
     await user.click(screen.getByRole('button', { name: /Download QR Code as PNG/i }));
+  });
+
+  it('resolves environment-aware QR base URLs for development and production', () => {
+    expect(
+      resolvePublicAppBaseUrl({
+        isProd: false,
+        publicAppUrl: 'https://mentorr.onrender.com',
+        windowOrigin: 'http://localhost:5173',
+      }),
+    ).toBe('http://localhost:5173');
+
+    expect(
+      resolvePublicAppBaseUrl({
+        isProd: true,
+        publicAppUrl: 'https://mentorr.onrender.com/register',
+        windowOrigin: 'http://localhost:5173',
+      }),
+    ).toBe('https://mentorr.onrender.com');
+
+    expect(
+      resolvePublicAppBaseUrl({
+        isProd: true,
+        publicAppUrl: '',
+        windowOrigin: 'https://mentorr-web.onrender.com',
+      }),
+    ).toBe('https://mentorr-web.onrender.com');
+  });
+
+  it('surfaces distinct backend connectivity and timeout errors during QR verification', async () => {
+    vi.spyOn(mentorsApi, 'getMentor')
+      .mockRejectedValueOnce(new ApiError('NETWORK_ERROR'))
+      .mockRejectedValueOnce(new ApiError('TIMEOUT'));
+
+    const user = userEvent.setup();
+    renderAppFlow('/');
+    await user.click(screen.getByRole('button', { name: /Upload QR Code/i }));
+
+    vi.mocked(jsQR).mockReturnValueOnce({
+      data: 'https://mentorr.example.edu/register?mentor=T001',
+    } as unknown as ReturnType<typeof jsQR>);
+    const input1 = screen.getByLabelText('Upload QR code image file') as HTMLInputElement;
+    await user.upload(input1, new File(['png-bytes'], 'qr.png', { type: 'image/png' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      /Cannot reach the verification server/i,
+    );
+
+    await user.click(screen.getByRole('button', { name: /Retry Verification/i }));
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      /Teacher verification timed out/i,
+    );
   });
 });

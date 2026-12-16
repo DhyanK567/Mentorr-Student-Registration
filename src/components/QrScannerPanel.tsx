@@ -141,11 +141,34 @@ export function QrScannerPanel({
       setVerification({ status: 'verified', parsed, mentor });
     } catch (err) {
       if (unmountedRef.current) return;
-      const isNotFound =
-        (err instanceof ApiError && err.code === 'NOT_FOUND') ||
-        (err instanceof Error && err.name === 'NOT_FOUND');
-      if (isNotFound) {
+      const code =
+        err instanceof ApiError
+          ? err.code
+          : err instanceof Error && err.name === 'NOT_FOUND'
+            ? 'NOT_FOUND'
+            : 'SERVER_ERROR';
+      if (code === 'NOT_FOUND') {
         setVerification({ status: 'teacher_not_found', parsed });
+      } else if (code === 'NETWORK_ERROR') {
+        setVerification({
+          status: 'verify_error',
+          parsed,
+          message:
+            'Cannot reach the verification server. Check your internet connection and try again.',
+        });
+      } else if (code === 'TIMEOUT') {
+        setVerification({
+          status: 'verify_error',
+          parsed,
+          message:
+            'Teacher verification timed out. The server may be starting up — please try again.',
+        });
+      } else if (code === 'RATE_LIMITED') {
+        setVerification({
+          status: 'verify_error',
+          parsed,
+          message: 'Too many verification requests. Please wait a moment and try again.',
+        });
       } else {
         setVerification({
           status: 'verify_error',
@@ -860,6 +883,25 @@ export function QrScannerPanel({
               <p className="font-semibold text-sm">
                 Teacher Not Found. Please Scan a Valid Teacher QR Code.
               </p>
+              {(verification.parsed.kind === 'registration_url' ||
+                verification.parsed.kind === 'numeric_id') && (
+                <p className="text-muted">
+                  Teacher ID{' '}
+                  <span className="font-mono text-ink">{verification.parsed.mentorId}</span> was
+                  not found in the verified teacher registry.
+                </p>
+              )}
+              {verification.parsed.kind === 'registration_url' &&
+                /^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(?::\d+)?\//i.test(
+                  verification.parsed.raw,
+                ) &&
+                typeof window !== 'undefined' &&
+                !/^(localhost|127\.0\.0\.1|\[::1\])$/i.test(window.location.hostname) && (
+                  <p className="text-muted">
+                    This QR code also points to a local development URL (<code>localhost</code>).
+                    Regenerate it using the deployed application URL.
+                  </p>
+                )}
               <p className="text-muted">
                 Decoded payload:{' '}
                 <span className="font-mono text-ink">{verification.parsed.raw}</span>
