@@ -1,0 +1,34 @@
+MENTORR — GITHUB PUSH VERIFICATION REPORT
+Generated: 2026-12-16
+Workspace: C:\dev\Mentorr
+
+1. REPOSITORY URL
+https://github.com/DhyanK567/Mentorr-Student-Registration.git
+
+2. BRANCH NAME
+main (tracking origin/main)
+
+3. PREVIOUS COMMIT
+70cf3db (Initial commit: Mentorr student registration application)
+
+4. NEW COMMIT HASH
+bd6f8bd
+
+5. COMMIT MESSAGE
+Complete Mentorr registration, security validation and QR scanner improvements
+
+6. NUMBER OF FILES COMMITTED
+1 file changed in bd6f8bd (`mongodb-secret-exposure-report.txt`, 43 insertions); 154 total tracked files in the repository on `main` (all registration, USN/email validation, QR scanner/generator, and security audit code was already committed in `70cf3db`).
+
+7. PUSH RESULT
+SUCCESS — `git -c http.sslBackend=openssl push origin main` completed with exit code 0 (`main -> main`, without `--force`). `main` and `origin/main` are synchronized at `bd6f8bd` (`0 0` divergence).
+
+8. SECRET SCAN RESULT
+PASS — Scanned tracked files for `mongodb://`, `mongodb+srv://`, and credentials; 0 real MongoDB URIs, passwords, API keys, or production secrets found.
+
+9. CONFIRMATION THAT .ENV FILES WERE EXCLUDED
+CONFIRMED — `git ls-files | Select-String "\.env"` returned ONLY `.env.example`, `.env.production.example`, and `server/.env.example`. `.env`, `.env.development`, `.env.production`, and `server/.env` are excluded by `.gitignore`.
+
+10. REMAINING ISSUES
+- `github-push-report.txt` itself is newly created locally after the push (untracked in the working tree).
+- Git push used `-c http.sslBackend=openssl` because Windows `schannel` on this host reported `SEC_E_UNTRUSTED_ROOT`.

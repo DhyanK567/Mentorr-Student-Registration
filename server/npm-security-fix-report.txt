@@ -1,0 +1,111 @@
+================================================================================
+MENTORR - BACKEND NPM SECURITY VULNERABILITY AUDIT AND FIX REPORT
+================================================================================
+Project : C:\dev\Mentorr\server
+Package : mentorr-server@1.0.0
+Engines : node >=20
+
+--------------------------------------------------------------------------------
+1. PRODUCTION VS DEVELOPMENT AUDIT SUMMARY
+--------------------------------------------------------------------------------
+- `npm audit --omit=dev` (Production runtime dependencies):
+    0 vulnerabilities found.
+    Production dependencies (including `express@5.1.0`, `mongodb@7.10.0`,
+    `sharp@0.35.6`, `helmet@8.0.0`, `multer@2.0.0`, `zod@4.6.7`,
+    `@aws-sdk/client-s3`, `cors`, `dotenv`, `express-rate-limit`, `file-type`,
+    `node-cron`, `pino`, `pino-http`) have ZERO known vulnerabilities.
+
+- `npm audit` (Including `devDependencies`):
+    9 vulnerabilities (3 moderate, 1 high, 5 critical).
+    ALL 9 vulnerabilities are confined to `devDependencies` (`vitest@2.1.9` and
+    `mongodb-memory-server@10.4.3`), which are used only for local/CI testing
+    and are NOT executed by `npm start` (`node dist/index.js`) in production.
+
+--------------------------------------------------------------------------------
+2. ALL NINE ORIGINAL VULNERABILITIES (AFFECTED PACKAGES & VERSIONS)
+--------------------------------------------------------------------------------
+Tree A: `vitest@2.1.9` (devDependency, declared `^2.1.8`)
+1. `vitest` (<=4.1.10, installed `2.1.9`) — CRITICAL (direct devDependency)
+   - Arbitrary file read/execution when Vitest UI server is listening, plus
+     transitive advisories via `@vitest/mocker`, `tinypool`, `vite`, `vite-node`.
+   - Runtime impact: None (test runner only; not used in production).
+2. `tinypool` (<=2.1.1, installed `1.1.1`) — CRITICAL (transitive via `vitest`)
+   - Prototype Pollution gadget in worker/run() options leading to RCE
+     (GHSA-5gmw-xhrv-c9v3, GHSA-85c8-ppgw-ccpr).
+   - Runtime impact: None (Vitest worker pool only).
+3. `vite` (<=6.4.3, installed `5.4.21`) — HIGH (transitive via `vitest` / `vite-node`)
+   - Windows `launch-editor` `fs.existsSync()` bypass / UNC path / arg escaping
+     and `server.fs.deny` / `.map` path traversal advisories.
+   - Runtime impact: None (Vitest dev/test bundler only).
+4. `@vitest/mocker` (<=4.1.11, installed `2.1.9`) — MODERATE (transitive via `vitest`)
+   - Redirect Mock path traversal and unauthenticated manual mock code
+     injection (GHSA-82fw-gwwq-j7x9, GHSA-qxg6-89mg-rqv8).
+   - Runtime impact: None (Vitest mocking only).
+5. `esbuild` (<=0.24.2, installed `0.21.5` under `vite@5.4.21`) — MODERATE (transitive)
+   - Dev server cross-origin request/response exposure (GHSA-67mh-4wv8-2f99).
+   - Runtime impact: None (note: `tsx@4.23.15` uses `esbuild@0.28.2`, which is
+     not vulnerable).
+6. `vite-node` (<=2.2.0-beta.2, installed `2.1.9`) — MODERATE (transitive via `vitest`)
+   - Inherits `vite` advisories.
+   - Runtime impact: None (Vitest runner only).
+
+Tree B: `mongodb-memory-server@10.4.3` (devDependency, declared `^10.1.3`)
+7. `mongodb` (>=3.3.3 <7.8.0 || >=6.7.0 <7.9.0, installed `6.22.0` nested under
+   `mongodb-memory-server-core@10.4.3`) — CRITICAL (transitive)
+   - SRV validation redirect (GHSA-qmhq-mh7j-xr7c) and OIDC ENVIRONMENT
+     confusion (GHSA-c5cf-gf4q-92vj).
+   - Runtime impact: None (production uses top-level `mongodb@7.10.0`, which
+     is patched and unaffected).
+8. `mongodb-memory-server-core` (6.3.3 - 10.4.3, installed `10.4.3`) — CRITICAL
+   - Inherits nested `mongodb@6.22.0` vulnerability.
+   - Runtime impact: None (test/sandbox in-memory MongoDB only).
+9. `mongodb-memory-server` (6.3.3 - 10.4.3, installed `10.4.3`) — CRITICAL (direct devDependency)
+   - Inherits `mongodb-memory-server-core` / nested `mongodb@6.22.0`.
+   - Runtime impact: None (test/sandbox in-memory MongoDB only).
+
+--------------------------------------------------------------------------------
+3. FIXES APPLIED AND WHY MAJOR UPGRADES WERE NOT FORCED
+--------------------------------------------------------------------------------
+- Checked `npm audit fix --dry-run`:
+    Result: `up to date, audited 302 packages` — ZERO non-breaking patches exist.
+- Evaluated the only fixes reported by npm (which require `--force` / breaking
+  major-version upgrades):
+  1. `vitest@5.1.2` (3 major versions ahead of `^2.1.8`):
+     - `npm view vitest@5.1.2 engines` reports:
+       `{ node: '^22.12.0 || ^24.0.0 || >=26.0.0' }`
+     - Upgrading to `vitest@5.1.2` drops Node 20 support, violating
+       `server/package.json`'s declared `"engines": { "node": ">=20" }`.
+  2. `mongodb-memory-server@12.0.0` (2 major versions ahead of `^10.1.3`):
+     - `npm view mongodb-memory-server@12.0.0 engines` reports `{ node: '>=20.19.0' }`
+     - Breaking major upgrade across two major versions (10 -> 12) for a
+       test-only dependency while production `mongodb@7.10.0` is already patched.
+- Per project restrictions (`NEVER run npm audit fix --force`, preserve Node.js
+  `>=20` compatibility, and avoid unrequested breaking major upgrades), no
+  package versions were forcibly upgraded. `package.json` and `package-lock.json`
+  remain consistent and intact.
+
+--------------------------------------------------------------------------------
+4. BUILD AND TEST VERIFICATION RESULTS
+--------------------------------------------------------------------------------
+Executed in `C:\dev\Mentorr\server`:
+- `npm ci --include=dev` : Exit code 0 (301 packages added)
+- `npm run build` (`tsc`) : Exit code 0 (`dist/index.js` generated)
+- `npm test` (`vitest run`) : Exit code 0 (19/19 test files, 90/90 tests passed)
+- `npm audit --omit=dev` : Exit code 0 (`found 0 vulnerabilities`)
+- `npm audit`            : 9 vulnerabilities (3 moderate, 1 high, 5 critical;
+                           all in `devDependencies`)
+
+--------------------------------------------------------------------------------
+5. VULNERABILITIES REQUIRING MANUAL INTERVENTION (IF DESIRED LATER)
+--------------------------------------------------------------------------------
+If the owner decides to drop Node 20 support (e.g., pin Render and `engines.node`
+to `>=22.12.0`) and accept breaking test-runner/memory-server upgrades:
+- Upgrade `vitest` (`^2.1.8` -> `^5.1.2`) and `mongodb-memory-server`
+  (`^10.1.3` -> `^12.0.0`) intentionally in `devDependencies`, then re-run
+  `npm test` and `npm audit`.
+- Until then, production runtime (`npm audit --omit=dev`) is already at 0
+  vulnerabilities.
+
+================================================================================
+FINAL VERDICT: SOME VULNERABILITIES REMAIN (0 IN PRODUCTION; 9 IN DEVDEPENDENCIES)
+================================================================================

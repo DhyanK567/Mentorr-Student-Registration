@@ -1,0 +1,120 @@
+================================================================================
+MENTORR - RENDER BACKEND LATEST BUILD FIX REPORT
+================================================================================
+Project : C:\dev\Mentorr
+Backend : C:\dev\Mentorr\server
+GitHub  : DhyanK567/Mentorr-Student-Registration
+Branch  : main
+
+--------------------------------------------------------------------------------
+1. ROOT CAUSE OF EVERY ERROR
+--------------------------------------------------------------------------------
+1. Missing Node.js type definitions (`@types/node`, `node:crypto`, `node:dns`,
+   `process`, `Buffer`) and TypeScript environment errors (`ImportMeta.url`,
+   `fetch`, `AbortController`, `setTimeout`, `clearTimeout`):
+   - `server/tsconfig.json` uses `"lib": ["ES2022"]` (no DOM lib) and relies on
+     `@types/node` (locked at `22.20.8`) for Node globals (`process`, `Buffer`,
+     `fetch`, `AbortController`, `setTimeout`, `clearTimeout`, `ImportMeta.url`)
+     and `node:*` built-in modules.
+   - `@types/node` is declared in `server/package.json` `devDependencies`.
+   - Because `NODE_ENV=production` is set on the Render backend Web Service,
+     running `npm install && npm run build` (without `--include=dev`) skipped
+     all `devDependencies`, removing `@types/node` during the Render build.
+
+2. Missing Express ecosystem definitions (`@types/express`, `@types/cors`,
+   `@types/multer`):
+   - All three are declared in `server/package.json` `devDependencies` and were
+     likewise skipped on Render when `NODE_ENV=production` was active without
+     `--include=dev`.
+
+3. Missing modules (`../storage/storageAdapter.js`, `mongodb-memory-server`):
+   - `../storage/storageAdapter.js`: `server/src/storage/storageAdapter.ts`
+     exists locally with exact casing and valid NodeNext `.js` import paths in
+     `src/index.ts`, `src/routes/register.ts`, and `src/sandbox/startSandbox.ts`.
+     However, it was NEVER committed to GitHub because `.gitignore` line 22
+     had an unanchored `storage/` pattern, which matched `server/src/storage/`
+     (`git check-ignore -v` confirmed:
+     `.gitignore:22:storage/	server/src/storage/storageAdapter.ts`).
+     Consequently, `server/src/storage/storageAdapter.ts` was absent in the
+     Render clone.
+   - `mongodb-memory-server`: Declared in `devDependencies` (locked at `10.4.3`)
+     and imported by `server/src/sandbox/startSandbox.ts` (included in
+     `server/tsconfig.json` via `"include": ["src/**/*.ts"]`). It was skipped
+     on Render because `devDependencies` were omitted under `NODE_ENV=production`.
+
+4. MongoDB driver type mismatch (`MongoClientOptions`):
+   - `server/package.json` and `server/package-lock.json` lock `mongodb` at
+     `7.10.0`. Its TypeScript definitions depend on Node.js types from
+     `@types/node`. With `@types/node` omitted during the Render build,
+     `MongoClientOptions` could not resolve cleanly. With `@types/node@22.20.8`
+     installed, `mongodb@7.10.0` compiles cleanly with zero type mismatches.
+
+--------------------------------------------------------------------------------
+2. FILES CHANGED
+--------------------------------------------------------------------------------
+1. `C:\dev\Mentorr\.gitignore`
+   - Anchored `storage/` and `server/storage/` to `/storage/` and
+     `/server/storage/` so Git ignores only local photo storage directories
+     and no longer ignores `server/src/storage/storageAdapter.ts`.
+2. `C:\dev\Mentorr\render.yaml`
+   - Updated `mentorr-api` `buildCommand` from `npm install && npm run build`
+     to `npm ci --include=dev && npm run build` so `typescript`, `@types/*`,
+     and `mongodb-memory-server` are installed even when `NODE_ENV=production`.
+
+--------------------------------------------------------------------------------
+3. DEPENDENCIES ADDED OR CORRECTED
+--------------------------------------------------------------------------------
+None. `server/package.json` and `server/package-lock.json` already declare and
+lock all required production and development dependencies (`typescript@5.9.3`,
+`@types/node@22.20.8`, `@types/express`, `@types/cors`, `@types/multer`,
+`mongodb@7.10.0`, `mongodb-memory-server@10.4.3`).
+
+--------------------------------------------------------------------------------
+4. LOCAL PRODUCTION BUILD RESULT
+--------------------------------------------------------------------------------
+Executed in `C:\dev\Mentorr\server` with `$env:NODE_ENV="production"`:
+  - `npm ci --include=dev` : Exit code 0 (added 301 packages)
+  - `npm run build` (`tsc`) : Exit code 0
+  - `server/dist/index.js`                  : Exists (verified)
+  - `server/dist/storage/storageAdapter.js` : Exists (verified)
+
+--------------------------------------------------------------------------------
+5. TEST RESULT
+--------------------------------------------------------------------------------
+Executed in `C:\dev\Mentorr\server`:
+  - `npm test` (`vitest run`) : Exit code 0
+  - Test Files : 19 passed (19)
+  - Tests      : 90 passed (90)
+  - Duration   : 20.53s
+
+--------------------------------------------------------------------------------
+6. STORAGE IMPORT RESOLUTION CONFIRMATION
+--------------------------------------------------------------------------------
+- `server/src/storage/storageAdapter.ts` exists and exports `StorageAdapter`,
+  `LocalDiskStorage`, `S3StorageAdapter`, and `createStorageAdapter`.
+- `git check-ignore -v server/src/storage/storageAdapter.ts` now exits 1
+  (no longer ignored); `git status --short` lists `?? server/src/storage/`.
+- `src/index.ts`, `src/routes/register.ts`, and `src/sandbox/startSandbox.ts`
+  import `../storage/storageAdapter.js` (matching `moduleResolution: NodeNext`)
+  and compile cleanly to `dist/storage/storageAdapter.js`.
+
+--------------------------------------------------------------------------------
+7. EXACT RENDER CONFIGURATION
+--------------------------------------------------------------------------------
+Root Directory : server
+Build Command  : npm ci --include=dev && npm run build
+Start Command  : npm start
+
+--------------------------------------------------------------------------------
+8. REMAINING BLOCKERS
+--------------------------------------------------------------------------------
+1. Commit and push `.gitignore`, `render.yaml`, and `server/src/storage/` to
+   `DhyanK567/Mentorr-Student-Registration` (`main`) before triggering Render
+   redeployment (not pushed automatically per restrictions).
+2. Ensure the Render Web Service Dashboard Build Command is updated to
+   `npm ci --include=dev && npm run build` (if configured manually rather than
+   via `render.yaml` Blueprint).
+
+================================================================================
+FINAL VERDICT: READY FOR RENDER REDEPLOYMENT
+================================================================================
