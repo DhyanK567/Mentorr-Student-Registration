@@ -19,8 +19,8 @@ server/.env.*
 server/phase0-report.txt
 
 # Local photo storage
-storage/
-server/storage/
+/storage/
+/server/storage/
 
 # Generated QR code output
 qr-output/
