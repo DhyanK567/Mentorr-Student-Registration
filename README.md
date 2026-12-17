@@ -27,7 +27,7 @@ Window 2 — Frontend (`http://localhost:5173`, proxies `/api` to `http://localh
 npm run dev
 ```
 
-Then open http://localhost:5173 in your browser.
+Then open http://localhost:5173/T001 in your browser.
 
 ### 2. Mock Mode (Frontend Only, no backend required)
 ```powershell
@@ -68,7 +68,3 @@ Also update `https://API_ORIGIN_PLACEHOLDER` in `public/_headers` and `vercel.js
 - `npm run check:env` — Verify environment file hygiene (no extra `.env` files, no `VITE_*` secrets)
 - `npm test` — Run `check:env` and Vitest + React Testing Library unit/integration tests
 - `npm run test:e2e` — Run Playwright E2E tests and capture screenshots
-
-## Mentor QR Code Generation
-
-To generate printable PNG/SVG QR codes and `print-sheet.html` for mentors, see [docs/qr-codes.md](docs/qr-codes.md).

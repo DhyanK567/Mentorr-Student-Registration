@@ -6,7 +6,6 @@ import { RegistrationProvider } from './context/RegistrationContext';
 import { NotFoundPage } from './pages/NotFoundPage';
 import { RegisterFormPage } from './pages/RegisterFormPage';
 import { RegisterLandingPage } from './pages/RegisterLandingPage';
-import { StartPage } from './pages/StartPage';
 import { SuccessPage } from './pages/SuccessPage';
 
 const DevComponentsPage = import.meta.env.DEV
@@ -22,8 +21,6 @@ export function App() {
         <RegistrationProvider>
           <BrowserRouter>
             <Routes>
-              <Route path="/" element={<StartPage />} />
-              <Route path="/register" element={<RegisterLandingPage />} />
               <Route path="/register/form" element={<RegisterFormPage />} />
               <Route path="/success" element={<SuccessPage />} />
               {DevComponentsPage && (
@@ -36,6 +33,8 @@ export function App() {
                   }
                 />
               )}
+              <Route path="/register" element={<NotFoundPage />} />
+              <Route path="/:id" element={<RegisterLandingPage />} />
               <Route path="*" element={<NotFoundPage />} />
             </Routes>
           </BrowserRouter>

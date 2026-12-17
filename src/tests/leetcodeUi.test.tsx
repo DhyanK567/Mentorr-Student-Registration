@@ -14,10 +14,10 @@ function renderAtStep3() {
   return render(
     <MentorProvider>
       <RegistrationProvider>
-        <MemoryRouter initialEntries={['/register?mentor=T001']}>
+        <MemoryRouter initialEntries={['/T001']}>
           <Routes>
-            <Route path="/register" element={<RegisterLandingPage />} />
             <Route path="/register/form" element={<RegisterFormPage />} />
+            <Route path="/:id" element={<RegisterLandingPage />} />
           </Routes>
         </MemoryRouter>
       </RegistrationProvider>

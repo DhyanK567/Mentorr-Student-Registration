@@ -13,18 +13,17 @@ import { RegistrationProvider } from '../context/RegistrationContext';
 import { NotFoundPage } from '../pages/NotFoundPage';
 import { RegisterFormPage } from '../pages/RegisterFormPage';
 import { RegisterLandingPage } from '../pages/RegisterLandingPage';
-import { StartPage } from '../pages/StartPage';
 import { SuccessPage } from '../pages/SuccessPage';
 
-function renderFlow(initialEntry = '/register?mentor=T001') {
+function renderFlow(initialEntry = '/T001') {
   return render(
     <MentorProvider>
       <RegistrationProvider>
         <MemoryRouter initialEntries={[initialEntry]}>
           <Routes>
-            <Route path="/register" element={<RegisterLandingPage />} />
             <Route path="/register/form" element={<RegisterFormPage />} />
             <Route path="/success" element={<SuccessPage />} />
+            <Route path="/:id" element={<RegisterLandingPage />} />
             <Route path="*" element={<NotFoundPage />} />
           </Routes>
         </MemoryRouter>
@@ -48,17 +47,8 @@ describe('Automated accessibility audit (vitest-axe) across all pages and states
     }
   });
 
-  it('StartPage has 0 axe violations', async () => {
-    const startView = render(
-      <MemoryRouter>
-        <StartPage />
-      </MemoryRouter>,
-    );
-    expect((await axe(startView.container)).violations).toEqual([]);
-  });
-
   it('RegisterLandingPage (invalid & valid states) has 0 axe violations', async () => {
-    const invalidView = renderFlow('/register');
+    const invalidView = renderFlow('/bad$id');
     expect((await axe(invalidView.container)).violations).toEqual([]);
     invalidView.unmount();
 
@@ -67,7 +57,7 @@ describe('Automated accessibility audit (vitest-axe) across all pages and states
       name: 'Dr. Meera Sharma',
       department: 'Computer Science & Engineering',
     });
-    const validView = renderFlow('/register?mentor=T001');
+    const validView = renderFlow('/T001');
     await screen.findByText("You're registering under");
     expect((await axe(validView.container)).violations).toEqual([]);
   });
@@ -122,7 +112,7 @@ describe('Automated accessibility audit (vitest-axe) across all pages and states
       });
 
     const user = userEvent.setup();
-    const { container } = renderFlow('/register?mentor=T001');
+    const { container } = renderFlow('/T001');
 
     // Enter Step 1 (empty)
     await user.click(await screen.findByRole('button', { name: 'Confirm & Continue' }));

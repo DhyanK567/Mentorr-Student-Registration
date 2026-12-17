@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { useNavigate, useSearchParams } from 'react-router-dom';
+import { useNavigate, useParams } from 'react-router-dom';
 import { BookOpen, Check, Loader2, Lock } from 'lucide-react';
 import { ApiError, type ApiErrorCode } from '../api/httpClient';
 import { getMentor, type Mentor } from '../api/mentors';
@@ -35,11 +35,11 @@ function mapErrorToState(err: unknown): LandingState {
 }
 
 export function RegisterLandingPage() {
-  const [searchParams] = useSearchParams();
+  const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
   const { setConfirmedMentor } = useMentor();
 
-  const mentorId = searchParams.get('mentor')?.trim() ?? '';
+  const mentorId = id?.trim() ?? '';
   const hasValidParamFormat = Boolean(mentorId) && isValidMentorId(mentorId);
 
   const [attempt, setAttempt] = useState(0);
@@ -95,11 +95,6 @@ export function RegisterLandingPage() {
     setRejectedByUser(true);
   };
 
-  const handleBackToStart = () => {
-    setConfirmedMentor(null);
-    navigate('/');
-  };
-
   const handleRetry = () => {
     setRejectedByUser(false);
     setAttempt((n) => n + 1);
@@ -128,7 +123,7 @@ export function RegisterLandingPage() {
       <main className="flex-1 flex items-center justify-center px-4 sm:px-8 py-6 sm:py-12">
         <div className="flex flex-col items-start w-full max-w-[420px]">
             <span className="text-[11px] font-bold uppercase tracking-wider text-primary mb-3">
-              QR ENROLLMENT
+              MENTORSHIP ENROLLMENT
             </span>
 
             <div
@@ -145,7 +140,7 @@ export function RegisterLandingPage() {
                   <div className="flex flex-col gap-1">
                     <h2 className="text-xl font-bold text-ink">Verifying your mentor…</h2>
                     <p className="text-sm text-muted">
-                      Please wait while we check the QR link.
+                      Please wait while we verify your mentor.
                     </p>
                   </div>
 
@@ -198,9 +193,9 @@ export function RegisterLandingPage() {
                 </div>
               )}
 
-              {/* STATE 3: Invalid QR */}
+              {/* STATE 3: Invalid / Mentor Not Found */}
               {status === 'invalid' && (
-                <ErrorState variant="invalidQr" onAction={handleBackToStart} />
+                <ErrorState variant="mentorNotFound" />
               )}
 
               {/* STATE 4: Network / Timeout */}

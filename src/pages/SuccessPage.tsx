@@ -58,8 +58,8 @@ export function SuccessPage() {
 
   if (!state.submissionResult) {
     const redirectUrl = confirmedMentor?.id
-      ? `/register?mentor=${encodeURIComponent(confirmedMentor.id)}`
-      : '/register';
+      ? `/${encodeURIComponent(confirmedMentor.id)}`
+      : '/';
     return <Navigate to={redirectUrl} replace />;
   }
 
@@ -160,13 +160,15 @@ export function SuccessPage() {
                 Reference: {state.submissionResult.reference}
               </p>
 
-              {/* Back box redirecting to the main page */}
-              <Link
-                to="/"
-                className="w-full h-control inline-flex items-center justify-center rounded-control border border-border bg-surface px-6 text-sm font-semibold text-primary transition-all hover:border-primary active:bg-primary-soft active:border-primary/40 outline-none focus-visible:shadow-focus focus-visible:ring-2 focus-visible:ring-primary/40"
-              >
-                Back
-              </Link>
+              {/* Back box redirecting to the mentor's starting page */}
+              {confirmedMentor?.id && (
+                <Link
+                  to={`/${encodeURIComponent(confirmedMentor.id)}`}
+                  className="w-full h-control inline-flex items-center justify-center rounded-control border border-border bg-surface px-6 text-sm font-semibold text-primary transition-all hover:border-primary active:bg-primary-soft active:border-primary/40 outline-none focus-visible:shadow-focus focus-visible:ring-2 focus-visible:ring-primary/40"
+                >
+                  Back
+                </Link>
+              )}
             </div>
 
             {/* Footer note under card */}

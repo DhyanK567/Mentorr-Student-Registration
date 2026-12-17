@@ -23,7 +23,6 @@
     "db:first-doc": "tsx scripts/insert-first-document.ts",
     "db:seed": "tsx scripts/seed-test-mentees.ts",
     "db:seed-cleanup": "tsx scripts/seed-cleanup.ts",
-    "qr:generate": "tsx scripts/generate-qr.ts",
     "job:leetcode": "tsx src/jobs/refreshLeetCode.ts"
   },
   "dependencies": {
@@ -48,11 +47,8 @@
     "@types/multer": "^2.0.0",
     "@types/node": "^22.10.2",
     "@types/node-cron": "^3.0.11",
-    "@types/qrcode": "^1.5.6",
     "@types/supertest": "^6.0.2",
-    "jsqr": "^1.4.0",
     "mongodb-memory-server": "^10.1.3",
-    "qrcode": "^1.5.4",
     "supertest": "^7.0.0",
     "tsx": "^4.19.2",
     "typescript": "^5.7.2",

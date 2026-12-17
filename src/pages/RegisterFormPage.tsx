@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
-import { Navigate, useNavigate, useSearchParams } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useForm, useWatch } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { CheckCircle2, Loader2, Lock } from 'lucide-react';
@@ -197,7 +197,7 @@ function PersonalDetailsStep({
       mobile: current.mobile,
       address: current.address,
     });
-    navigate(`/register?mentor=${encodeURIComponent(confirmedMentor?.id ?? '')}`);
+    navigate(confirmedMentor?.id ? `/${encodeURIComponent(confirmedMentor.id)}` : '/');
   };
 
   const displayPhotoError =
@@ -1204,7 +1204,6 @@ function ReviewStep() {
 
 export function RegisterFormPage() {
   const [searchParams] = useSearchParams();
-  const navigate = useNavigate();
   const { confirmedMentor, setConfirmedMentor } = useMentor();
   const { state, clearFormData } = useRegistration();
 
@@ -1295,7 +1294,11 @@ export function RegisterFormPage() {
 
   if (!confirmedMentor) {
     if (!hasValidUrlParam || revalidateError === 'invalid') {
-      return <Navigate to="/register" replace />;
+      return (
+        <RegistrationFormShell mentorName="Unavailable" currentStep={0}>
+          <ErrorState variant="mentorNotFound" />
+        </RegistrationFormShell>
+      );
     }
 
     if (revalidateError === 'offline' || revalidateError === 'server') {
@@ -1317,7 +1320,7 @@ export function RegisterFormPage() {
               <Loader2 className="w-5 h-5 animate-spin" aria-hidden="true" />
             </div>
             <h1 className="text-xl font-bold text-ink">Verifying your mentor…</h1>
-            <p className="text-sm text-muted">Please wait while we check the QR link.</p>
+            <p className="text-sm text-muted">Please wait while we verify your mentor.</p>
             <Skeleton className="h-24 w-full rounded-control" />
           </div>
         </RegistrationFormShell>
@@ -1326,7 +1329,7 @@ export function RegisterFormPage() {
 
     return (
       <RegistrationFormShell mentorName="Unavailable" currentStep={0}>
-        <ErrorState variant="invalidQr" onAction={() => navigate('/register')} />
+        <ErrorState variant="mentorNotFound" />
       </RegistrationFormShell>
     );
   }

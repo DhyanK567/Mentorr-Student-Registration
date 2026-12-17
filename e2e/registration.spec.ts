@@ -11,26 +11,26 @@ test.describe('Mentee Registration E2E & Visual Screenshots', () => {
     await expect(page.getByText('Components & states')).toBeVisible();
     await page.screenshot({ path: path.join(SCREENSHOT_DIR, 'components-dev.png'), fullPage: true });
 
-    await page.goto('/register');
-    await expect(page.getByText("This QR link isn't valid")).toBeVisible();
-    await page.screenshot({ path: path.join(SCREENSHOT_DIR, 'qr-invalid.png'), fullPage: true });
+    await page.goto('/bad$id');
+    await expect(page.getByText('Mentor not found')).toBeVisible();
+    await page.screenshot({ path: path.join(SCREENSHOT_DIR, 'mentor-invalid.png'), fullPage: true });
 
-    await page.goto('/unknown-page');
+    await page.goto('/unknown/page');
     await expect(page.getByText('404 · PAGE NOT FOUND')).toBeVisible();
     await page.screenshot({ path: path.join(SCREENSHOT_DIR, '404.png'), fullPage: true });
 
-    // Simulated serverError and offline ErrorState on QR landing
+    // Simulated serverError and offline ErrorState on /:id landing
     await page.route('**/api/mentors/*', (route) =>
       route.fulfill({ status: 500, contentType: 'application/json', body: '{}' }),
     );
-    await page.goto('/register?mentor=T001');
+    await page.goto('/T001');
     if (await page.getByText('Something went wrong').isVisible().catch(() => false)) {
       await page.screenshot({ path: path.join(SCREENSHOT_DIR, 'error-server.png'), fullPage: true });
     }
     await page.unroute('**/api/mentors/*');
 
     await page.context().setOffline(true);
-    await page.goto('/register?mentor=T001');
+    await page.goto('/T001');
     if (await page.getByText('You appear to be offline').isVisible().catch(() => false)) {
       await page.screenshot({ path: path.join(SCREENSHOT_DIR, 'error-offline.png'), fullPage: true });
     }
@@ -38,12 +38,12 @@ test.describe('Mentee Registration E2E & Visual Screenshots', () => {
   });
 
   test('happy path, refresh on form, duplicate USN, and server error', async ({ page }) => {
-    await page.goto('/register?mentor=T001');
+    await page.goto('/T001');
     await expect(page.getByText('Verifying your mentor…')).toBeVisible();
-    await page.screenshot({ path: path.join(SCREENSHOT_DIR, 'qr-verifying.png'), fullPage: true });
+    await page.screenshot({ path: path.join(SCREENSHOT_DIR, 'mentor-verifying.png'), fullPage: true });
 
     await expect(page.getByText("You're registering under")).toBeVisible();
-    await page.screenshot({ path: path.join(SCREENSHOT_DIR, 'qr-valid.png'), fullPage: true });
+    await page.screenshot({ path: path.join(SCREENSHOT_DIR, 'mentor-valid.png'), fullPage: true });
 
     await page.getByRole('button', { name: 'Confirm & Continue' }).click();
     await expect(page).toHaveURL(/\/register\/form\?mentor=T001/);

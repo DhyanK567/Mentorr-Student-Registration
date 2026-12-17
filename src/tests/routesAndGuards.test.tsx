@@ -7,7 +7,6 @@ import { RegistrationProvider } from '../context/RegistrationContext';
 import { NotFoundPage } from '../pages/NotFoundPage';
 import { RegisterFormPage } from '../pages/RegisterFormPage';
 import { RegisterLandingPage } from '../pages/RegisterLandingPage';
-import { StartPage } from '../pages/StartPage';
 import { SuccessPage } from '../pages/SuccessPage';
 
 function Bomb(): never {
@@ -21,19 +20,11 @@ function renderWithProviders(initialEntry: string) {
         <RegistrationProvider>
           <MemoryRouter initialEntries={[initialEntry]}>
             <Routes>
-              <Route
-                path="/"
-                element={
-                  <div>
-                    <h1>Campus Mentorship Program</h1>
-                    <p>Scan the QR code provided by your faculty mentor.</p>
-                  </div>
-                }
-              />
-              <Route path="/register" element={<RegisterLandingPage />} />
               <Route path="/register/form" element={<RegisterFormPage />} />
               <Route path="/success" element={<SuccessPage />} />
               <Route path="/boom" element={<Bomb />} />
+              <Route path="/register" element={<NotFoundPage />} />
+              <Route path="/:id" element={<RegisterLandingPage />} />
               <Route path="*" element={<NotFoundPage />} />
             </Routes>
           </MemoryRouter>
@@ -43,76 +34,67 @@ function renderWithProviders(initialEntry: string) {
   );
 }
 
-describe('Route guards, 404, /, and ErrorBoundary', () => {
+describe('Route guards, 404, /:id, and ErrorBoundary', () => {
   afterEach(() => {
     vi.unstubAllEnvs();
     vi.resetModules();
+    vi.restoreAllMocks();
   });
 
-  it('renders StartPage on / with no DevHomePage or Developer Tools', async () => {
-    vi.stubEnv('DEV', true);
-    vi.resetModules();
-    window.history.pushState({}, '', '/');
-    const { App } = await import('../App');
-    render(<App />);
-    expect(await screen.findByText("Scan your mentor's QR code")).toBeInTheDocument();
-    expect(screen.queryByText(/Developer Tools/i)).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /Open Camera/i })).toBeInTheDocument();
-    expect(screen.queryByRole('link')).not.toBeInTheDocument();
-  });
-
-  it('renders StartPage on / when DEV is false with no dev tools, /dev links, or mock IDs', async () => {
+  it('does not use / as the primary entry point and renders NotFoundPage on /', async () => {
     vi.stubEnv('DEV', false);
     vi.resetModules();
     window.history.pushState({}, '', '/');
     const { App } = await import('../App');
     render(<App />);
-    expect(await screen.findByText("Scan your mentor's QR code")).toBeInTheDocument();
-    expect(
-      screen.getByText(
-        "Ask your teacher for their registration QR code, then scan it with your phone's camera to begin.",
-      ),
-    ).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /Open Camera/i })).toBeInTheDocument();
-    expect(screen.queryByRole('link')).not.toBeInTheDocument();
+    expect(await screen.findByText('404 · PAGE NOT FOUND')).toBeInTheDocument();
     expect(screen.queryByText(/Developer Tools/i)).not.toBeInTheDocument();
-    expect(screen.queryByText(/Open valid QR link/i)).not.toBeInTheDocument();
-    expect(screen.queryByText(/T001/)).not.toBeInTheDocument();
     expect(screen.queryByText(/\/dev\/components/)).not.toBeInTheDocument();
   });
 
-  it('renders neutral start page on / without redirect loop', () => {
-    render(
-      <MemoryRouter initialEntries={['/']}>
-        <Routes>
-          <Route path="/" element={<StartPage />} />
-        </Routes>
-      </MemoryRouter>,
-    );
-    expect(screen.getByText("Scan your mentor's QR code")).toBeInTheDocument();
+  it('opens RegisterLandingPage directly on /:id and identifies mentor using id param', async () => {
+    for (const id of ['TCH001', 'TCH002', 'MENTOR123']) {
+      window.history.pushState({}, '', `/${id}`);
+      vi.resetModules();
+      const freshMentorsApi = await import('../api/mentors');
+      const getMentorSpy = vi
+        .spyOn(freshMentorsApi, 'getMentor')
+        .mockResolvedValue({
+          id,
+          name: `Mentor ${id}`,
+          department: 'Computer Science & Engineering',
+        });
+      const { App } = await import('../App');
+      const view = render(<App />);
+
+      expect(await screen.findByText("You're registering under")).toBeInTheDocument();
+      expect(screen.getByText(`Mentor ${id}`)).toBeInTheDocument();
+      expect(getMentorSpy).toHaveBeenCalledWith(id);
+      view.unmount();
+    }
   });
 
-  it('shows Invalid state when /register has no mentor parameter', () => {
+  it('shows Mentor not found immediately for unsafe /:id format', () => {
+    renderWithProviders('/bad$id');
+    expect(screen.getByText('Mentor not found')).toBeInTheDocument();
+  });
+
+  it('renders NotFoundPage on /register', () => {
     renderWithProviders('/register');
-    expect(screen.getByText("This QR link isn't valid")).toBeInTheDocument();
+    expect(screen.getByText('404 · PAGE NOT FOUND')).toBeInTheDocument();
   });
 
-  it('shows Invalid state immediately for unsafe mentor query format', () => {
-    renderWithProviders('/register?mentor=%3Cscript%3E');
-    expect(screen.getByText("This QR link isn't valid")).toBeInTheDocument();
-  });
-
-  it('redirects /register/form to /register when no mentor is confirmed', () => {
+  it('shows Mentor not found when /register/form has no confirmed mentor', () => {
     renderWithProviders('/register/form');
-    expect(screen.getByText("This QR link isn't valid")).toBeInTheDocument();
+    expect(screen.getByText('Mentor not found')).toBeInTheDocument();
   });
 
-  it('redirects /success to /register when no submission result exists', () => {
+  it('redirects /success to 404 when no submission result or confirmed mentor exists', () => {
     renderWithProviders('/success');
-    expect(screen.getByText("This QR link isn't valid")).toBeInTheDocument();
+    expect(screen.getByText('404 · PAGE NOT FOUND')).toBeInTheDocument();
   });
 
-  it('renders the 404 page for unknown routes', () => {
+  it('renders the 404 page for unknown multi-segment routes', () => {
     renderWithProviders('/unknown/route');
     expect(screen.getByText('404 · PAGE NOT FOUND')).toBeInTheDocument();
     expect(screen.getByText("We couldn't find that page")).toBeInTheDocument();

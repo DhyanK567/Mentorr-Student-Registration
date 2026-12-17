@@ -1,11 +1,7 @@
-import { useNavigate } from 'react-router-dom';
 import { AlertCircle, BookOpen, Lock } from 'lucide-react';
 import { APP_CONFIG } from '../config/appConfig';
-import { Button } from '../components/ui';
 
 export function NotFoundPage() {
-  const navigate = useNavigate();
-
   return (
     <div className="min-h-screen flex flex-col bg-canvas text-ink">
       {/* Header */}
@@ -38,15 +34,9 @@ export function NotFoundPage() {
             </p>
             <h1 className="text-xl font-bold text-ink">We couldn&apos;t find that page</h1>
             <p className="text-xs leading-relaxed text-muted">
-              The link you followed may be broken or the page may have moved. Return to the
-              registration start page or scan your mentor&apos;s QR code again.
+              The link you followed may be broken or the page may have moved. Please check the
+              registration link provided by your mentor.
             </p>
-          </div>
-
-          <div className="pt-1">
-            <Button variant="secondary" className="w-full" onClick={() => navigate('/')}>
-              Back to start
-            </Button>
           </div>
         </div>
       </main>

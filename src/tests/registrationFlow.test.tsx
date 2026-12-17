@@ -12,15 +12,15 @@ import { RegisterFormPage } from '../pages/RegisterFormPage';
 import { RegisterLandingPage } from '../pages/RegisterLandingPage';
 import { SuccessPage } from '../pages/SuccessPage';
 
-function renderFlow(initialEntry = '/register?mentor=T001') {
+function renderFlow(initialEntry = '/T001') {
   return render(
     <MentorProvider>
       <RegistrationProvider>
         <MemoryRouter initialEntries={[initialEntry]}>
           <Routes>
-            <Route path="/register" element={<RegisterLandingPage />} />
             <Route path="/register/form" element={<RegisterFormPage />} />
             <Route path="/success" element={<SuccessPage />} />
+            <Route path="/:id" element={<RegisterLandingPage />} />
           </Routes>
         </MemoryRouter>
       </RegistrationProvider>
@@ -96,12 +96,12 @@ describe('End-to-end registration flow, refresh, and error states', () => {
     expect(screen.getByRole('heading', { name: 'Personal details' })).toBeInTheDocument();
   });
 
-  it('redirects to invalid state when /register/form has no mentor param', () => {
+  it('shows Mentor not found when /register/form has no mentor param', () => {
     renderFlow('/register/form');
-    expect(screen.getByText("This QR link isn't valid")).toBeInTheDocument();
+    expect(screen.getByText('Mentor not found')).toBeInTheDocument();
   });
 
-  it('shows retryable offline/server error screens on QR landing when network or server fails', async () => {
+  it('shows retryable offline/server error screens on /:id landing when network or server fails', async () => {
     const spy = vi
       .spyOn(mentorsApi, 'getMentor')
       .mockRejectedValueOnce(new ApiError('NETWORK_ERROR'))
@@ -112,7 +112,7 @@ describe('End-to-end registration flow, refresh, and error states', () => {
         department: 'Computer Science & Engineering',
       });
 
-    renderFlow('/register?mentor=T001');
+    renderFlow('/T001');
 
     expect(await screen.findByText('You appear to be offline')).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'Try again' }));
@@ -157,7 +157,7 @@ describe('End-to-end registration flow, refresh, and error states', () => {
     );
 
     const user = userEvent.setup();
-    const { container } = renderFlow('/register?mentor=T001');
+    const { container } = renderFlow('/T001');
 
     await fillSteps1To3(user, container);
 
@@ -172,8 +172,10 @@ describe('End-to-end registration flow, refresh, and error states', () => {
     await waitFor(() => {
       expect(submitSpy).toHaveBeenCalledTimes(1);
     });
+    expect(submitSpy).toHaveBeenCalledWith(expect.objectContaining({ mentorId: 'T001' }));
 
     expect(await screen.findByText("You're registered!")).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Back' })).toHaveAttribute('href', '/T001');
     expect(screen.getByText(/Ananya Rao \(1JS24IS043\)/)).toBeInTheDocument();
     expect(screen.getByText(/Computer Science & Engineering · Year 3/)).toBeInTheDocument();
     expect(screen.getByText(/Reference: CMP-2026-123456/)).toBeInTheDocument();
@@ -208,7 +210,7 @@ describe('End-to-end registration flow, refresh, and error states', () => {
       );
 
     const user = userEvent.setup();
-    const { container } = renderFlow('/register?mentor=T001');
+    const { container } = renderFlow('/T001');
     await fillSteps1To3(user, container);
 
     await user.click(screen.getByRole('checkbox'));
@@ -252,7 +254,7 @@ describe('End-to-end registration flow, refresh, and error states', () => {
     );
 
     const user = userEvent.setup();
-    const { container } = renderFlow('/register?mentor=T001');
+    const { container } = renderFlow('/T001');
 
     await screen.findByText('Dr. Meera Sharma');
     await user.click(screen.getByRole('button', { name: 'Confirm & Continue' }));

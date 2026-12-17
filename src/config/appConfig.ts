@@ -1,7 +1,6 @@
 import type { SelectOption } from '../components/ui/Select';
 
 const rawApiBaseUrl = (import.meta.env.VITE_API_BASE_URL as string | undefined)?.trim() ?? '';
-const rawPublicAppUrl = (import.meta.env.VITE_PUBLIC_APP_URL as string | undefined)?.trim() ?? '';
 const useMock = import.meta.env.VITE_USE_MOCK === 'true';
 
 if (import.meta.env.MODE === 'production' && !useMock && !rawApiBaseUrl) {
@@ -15,7 +14,6 @@ if (import.meta.env.MODE === 'production' && !useMock && !rawApiBaseUrl) {
 export const APP_CONFIG = {
   USE_MOCK: useMock,
   API_BASE_URL: rawApiBaseUrl,
-  PUBLIC_APP_URL: rawPublicAppUrl,
   PROGRAM_NAME: 'Campus Mentorship Program',
   APP_TITLE: 'Mentee Registration',
   PRIVACY_NOTE: 'Your details are shared only with your mentor.',
@@ -23,7 +21,7 @@ export const APP_CONFIG = {
 
 export const VALIDATION_CONFIG = {
   /**
-   * Allowlist for ?mentor= query param (must match the real database mentor ID format).
+   * Allowlist for URL mentor ID parameter (must match the real database mentor ID format).
    */
   MENTOR_ID_REGEX: /^[A-Za-z0-9_-]{1,64}$/,
   MAX_MENTOR_ID_LENGTH: 64,
@@ -135,41 +133,4 @@ export const REGISTRATION_STEPS = FORM_STEPS.map(({ id, title }) => ({
 
 export function isValidMentorId(id: string): boolean {
   return VALIDATION_CONFIG.MENTOR_ID_REGEX.test(id.trim());
-}
-
-/**
- * Resolves the default public application base URL for QR code generation:
- * - Development: uses the local development URL (windowOrigin or http://localhost:5173).
- * - Production: uses VITE_PUBLIC_APP_URL when configured, otherwise windowOrigin.
- */
-export function resolvePublicAppBaseUrl(options?: {
-  isProd?: boolean;
-  publicAppUrl?: string;
-  windowOrigin?: string;
-}): string {
-  const isProd = options?.isProd ?? import.meta.env.PROD;
-  const publicAppUrl = (options?.publicAppUrl ?? APP_CONFIG.PUBLIC_APP_URL).trim();
-  const windowOrigin = (
-    options?.windowOrigin ??
-    (typeof window !== 'undefined' && window.location?.origin ? window.location.origin : '')
-  ).trim();
-
-  const normalizeHttpOrigin = (raw: string): string | null => {
-    if (!raw) return null;
-    try {
-      const parsed = new URL(raw);
-      if (parsed.protocol === 'http:' || parsed.protocol === 'https:') {
-        return parsed.origin;
-      }
-      return null;
-    } catch {
-      return null;
-    }
-  };
-
-  if (!isProd) {
-    return normalizeHttpOrigin(windowOrigin) ?? 'http://localhost:5173';
-  }
-
-  return normalizeHttpOrigin(publicAppUrl) ?? normalizeHttpOrigin(windowOrigin) ?? '';
 }
