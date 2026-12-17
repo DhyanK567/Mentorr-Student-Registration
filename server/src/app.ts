@@ -1,3 +1,4 @@
+
 import crypto from 'node:crypto';
 import cors from 'cors';
 import express, { type NextFunction, type Request, type Response, type Router } from 'express';
@@ -119,6 +120,20 @@ export function createApp(options: CreateAppOptions): express.Express {
   const registerLimiter = makeLimiter(60 * 60 * 1000, rateLimits?.registerMax ?? 10);
 
   app.use(globalLimiter);
+
+  // Backend root endpoint
+  app.get('/', (_req: Request, res: Response) => {
+    res.status(200).json({
+      application: 'Mentorr API',
+      status: 'running',
+      message: 'Mentorr backend is working successfully.',
+      endpoints: {
+        health: '/api/health',
+        teacherVerification: '/api/mentors/:id',
+        registration: '/api/mentees/register',
+      },
+    });
+  });
 
   app.get('/api/health', (_req: Request, res: Response) => {
     res.status(200).json({ status: 'ok' });
